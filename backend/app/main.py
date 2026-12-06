@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import advisor, datasets, mining, predictions, simulation
+from app.api.routes import advisor, datasets, mining, pipeline, predictions, simulation
 from app.core.database import Base, engine
 
 
@@ -35,6 +35,7 @@ app.include_router(mining.router)
 app.include_router(predictions.router)
 app.include_router(simulation.router)
 app.include_router(advisor.router)
+app.include_router(pipeline.router)
 
 
 @app.get("/health")

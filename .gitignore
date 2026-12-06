@@ -6,6 +6,7 @@ __pycache__/
 .pytest_cache/
 backend/processtwin.db
 backend/artifacts/
+data/lakehouse/
 
 # Node / Frontend
 frontend/node_modules/

@@ -94,3 +94,18 @@ def test_end_to_end_api_smoke():
     assert r_adv.status_code == 200
     body = r_adv.json()
     assert "executive_summary" in body and len(body["recommendations"]) >= 3
+
+    r_dag = client.post(f"/api/datasets/{ds_id}/pipeline/run")
+    assert r_dag.status_code == 200
+    dag_body = r_dag.json()
+    assert dag_body["execution_order"][0] == "bronze_ingest"
+    assert dag_body["execution_order"][1] == "silver_clean_events"
+    assert dag_body["execution_order"][-1] == "gold_executive_brief"
+    assert all(t["status"] == "success" for t in dag_body["tasks"])
+
+    r_inv = client.get(f"/api/datasets/{ds_id}/pipeline/status")
+    assert r_inv.status_code == 200
+    layers = r_inv.json()["layers"]
+    assert len(layers["bronze"]) >= 1
+    assert len(layers["silver"]) >= 1
+    assert len(layers["gold"]) >= 4

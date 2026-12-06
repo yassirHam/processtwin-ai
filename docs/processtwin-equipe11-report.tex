@@ -16,7 +16,6 @@
 \usepackage{fancyhdr}
 \usepackage{hyperref}
 
-% Palette: Clean Academic Navy, Slate, Teal, Crimson, Amber
 \definecolor{navy}{HTML}{1B365D}
 \definecolor{slate}{HTML}{475569}
 \definecolor{teal}{HTML}{0F766E}
@@ -29,14 +28,14 @@
   colorlinks=true,
   linkcolor=navy,
   urlcolor=teal,
-  pdftitle={ProcessTwin AI -- Technical Progress and Team Division Report (Equipe 11)},
-  pdfauthor={Yassir, Amine, Jalal, Amal}
+  pdftitle={ProcessTwin AI -- Plain-Language Guide and 4-Member Breakdown (Equipe 11)},
+  pdfauthor={Yassir, Jalal, Amine, Amal}
 }
 
 \setlength{\headheight}{14pt}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\color{slate}\textsc{ProcessTwin AI} --- Technical Architecture \& Team Allocation}
+\fancyhead[L]{\small\color{slate}\textsc{ProcessTwin AI} --- Plain-Language Technical Guide}
 \fancyhead[R]{\small\color{slate}\textsc{ENSAH -- \'Equipe 11}}
 \fancyfoot[C]{\small\color{slate}\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
@@ -69,41 +68,47 @@
   {\small\textsc{Universit\'e Abdelmalek Essaadi --- \'Ecole Nationale des Sciences Appliqu\'ees d'Al-Hoceima (ENSAH)}}\\[4pt]
   {\small\color{slate} Projet d'Innovation Num\'erique --- Prof. I. Ramkaddam}\\[14pt]
   {\Huge\bfseries\color{navy} ProcessTwin AI}\\[6pt]
-  {\Large\color{slate} Technical Implementation Report \& 4-Member Work Distribution}\\[10pt]
-  {\normalsize\textbf{\'Equipe 11:} Yassir \textbullet{} Amine \textbullet{} Jalal \textbullet{} Amal}\\[4pt]
-  {\small\color{slate} Current Prototype Completion: $\sim$70\% (Core Data, Mining, Predictive ML, Digital Twin \& Advisor Engines Verified)}
+  {\Large\color{slate} Plain-Language Guide: What We Built \& How to Explain It}\\[10pt]
+  {\normalsize\textbf{\'Equipe 11:} Yassir \textbullet{} Jalal \textbullet{} Amine \textbullet{} Amal}\\[4pt]
+  {\small\color{slate} Current Progress: $\sim$70\% Complete (All Core Engines Built \& Tested)}
 \end{center}
 
 \vspace{6pt}
 \hrule
 \vspace{12pt}
 
-\begin{tcolorbox}[title=\textbf{Executive Summary}]
-\textbf{ProcessTwin AI} is an intelligent business process optimization platform focused on enterprise \textbf{Procurement (Purchase-to-Pay / P2P)}. Rather than a static CRUD system, the platform ingests raw event logs, reconstructs actual process execution via Process Mining, detects internal queues and rework loops, predicts in-flight SLA breaches with XGBoost, calibrates a discrete-event \textbf{Digital Twin} in SimPy to test operational changes before deployment, and synthesizes executive recommendations with ROI estimates.
+\begin{tcolorbox}[title=\textbf{The Big Idea (In One Minute)}]
+Companies lose time and money when their internal workflows---like buying equipment or approving invoices---get stuck in hidden queues or repeat the same steps over and over. Normally, managers only guess where the problem is.
 
-This document summarizes everything implemented and verified so far, presents the measured benchmark metrics from the live engines, and divides the entire technical stack evenly across \textbf{Yassir}, \textbf{Amine}, \textbf{Jalal}, and \textbf{Amal} so each member can master and defend their exact modules.
+\textbf{ProcessTwin AI} solves this in four steps, like a medical checkup for a company's purchasing process (\textbf{Purchase-to-Pay / P2P}):
+\begin{enumerate}[leftmargin=1.3em, itemsep=2pt]
+  \item \textbf{Collect the history (Yassir):} Gather every timestamped action from 1,500 purchase orders into a clean database.
+  \item \textbf{X-ray the workflow (Jalal):} Draw the \textit{real} path orders take, find where they wait longest, and spot where they loop backward.
+  \item \textbf{Predict future delays (Amine):} Train an AI model to warn us \textit{while an order is still running} if it is about to miss its 10-day deadline.
+  \item \textbf{Test fixes safely in a Digital Twin (Amal):} Build a virtual copy of the company's workflow to test ideas (like auto-approving small orders) and calculate exact savings before changing anything in real life.
+\end{enumerate}
 \end{tcolorbox}
 
-% ========================= SECTION 1: OVERVIEW & ARCHITECTURE =========================
-\section{Global Architecture \& Even 4-Member Division}
+% ========================= SECTION 1: OVERVIEW & DIVISION =========================
+\section{How the Four Parts Connect}
 
-Every core intelligence layer has been engineered as an independent, testable Python service orchestrated through FastAPI and backed by SQLAlchemy 2.0 (PostgreSQL 16 in Docker, with zero-config SQLite fallback for local development). Table~\ref{tab:division} summarizes the balanced 4-way ownership across the team.
+Each team member owns one complete, self-contained layer of the system. Table~\ref{tab:division} shows who owns what, and Figure~\ref{fig:arch} shows how data moves from one person's work to the next.
 
 \begin{table}[ht]
 \centering
 \small
 \renewcommand{\arraystretch}{1.28}
-\begin{tabularx}{\textwidth}{>{\bfseries}l >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.3cm}}
+\begin{tabularx}{\textwidth}{>{\bfseries}l >{\raggedright\arraybackslash}p{3.5cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.4cm}}
 \toprule
-Member & Domain Ownership & Core Implemented Modules & Primary Verification \\
+Member & Plain-Language Role & Files Owned & Key Result Proven \\
 \midrule
-Yassir & Data Engineering, Synthetic P2P Log \& Ingestion & \texttt{data/generate\_procurement\_log.py}, \texttt{models/entities.py}, \texttt{core/database.py}, \texttt{services/ingestion.py}, \texttt{routes/datasets.py} & 1,500 cases / 12,520 events; 4 injected flaws; CSV normalization \\
-Jalal & Process Mining, Bottleneck \& Conformance Engine & \texttt{services/process\_mining.py}, \texttt{routes/mining.py} & DFG discovery; \texttt{Manager Approval} ranked \#1 bottleneck; rework loops \\
-Amine & Predictive ML Engine (XGBoost Duration \& SLA Risk) & \texttt{services/ml\_predictor.py}, \texttt{routes/predictions.py} & ROC-AUC \textbf{0.9735}; MAE \textbf{32.16h}; $R^2$ \textbf{0.7829}; driver attribution \\
-Amal & Digital Twin (SimPy DES), GenAI Advisor \& Testing & \texttt{services/digital\_twin.py}, \texttt{services/llm\_advisor.py}, \texttt{routes/simulation.py}, \texttt{routes/advisor.py}, \texttt{tests/}, Docker & Calibration \textbf{91.8\%}; $-19.09\%$ cycle delta; 4/4 \texttt{pytest} pass \\
+Yassir & Data Lakehouse (Bronze/Silver/Gold) \& DAG Orchestrator & \texttt{generate\_procurement\_log.py}, \texttt{entities.py}, \texttt{ingestion.py}, \texttt{dag\_pipeline.py}, \texttt{pipeline.py} & 1,500 orders (12,520 events); 6-node Bronze $\rightarrow$ Silver $\rightarrow$ Gold DAG \\
+Jalal & Process X-Ray (Process Mining) & \texttt{process\_mining.py}, \texttt{mining.py} & Found \texttt{Manager Approval} as \#1 bottleneck (45h wait) \\
+Amine & Delay Forecaster (XGBoost AI) & \texttt{ml\_predictor.py}, \texttt{predictions.py} & Predicts deadline breaches with \textbf{0.9735 ROC-AUC} \\
+Amal & Virtual Simulator (Digital Twin) \& Advisor & \texttt{digital\_twin.py}, \texttt{llm\_advisor.py}, \texttt{simulation.py}, \texttt{advisor.py}, \texttt{tests/} & 91.8\% accurate twin; combined fix cuts cycle time by \textbf{19.1\%} \\
 \bottomrule
 \end{tabularx}
-\caption{Even technical division of ProcessTwin AI across the four team members.}
+\caption{Even 4-member ownership of ProcessTwin AI.}
 \label{tab:division}
 \end{table}
 
@@ -114,44 +119,78 @@ Amal & Digital Twin (SimPy DES), GenAI Advisor \& Testing & \texttt{services/dig
   box/.style={rectangle, draw=#1, fill=#1!8, thick, rounded corners=3pt, minimum width=3.2cm, minimum height=1.25cm, align=center, font=\small},
   arrow/.style={-{Stealth[length=2.5mm]}, thick, color=slate}
 ]
-  \node[box=navy] (yassir) {\textbf{1. Yassir}\\Data Generator,\\ORM \& Ingestion\\\scriptsize(\texttt{datasets.py})};
-  \node[box=teal, right=of yassir] (amine) {\textbf{2. Jalal}\\Process Mining,\\DFG \& Variants\\\scriptsize(\texttt{mining.py})};
-  \node[box=amber, right=of amine] (jalal) {\textbf{3. Amine}\\XGBoost ML\\Duration \& SLA\\\scriptsize(\texttt{predictions.py})};
-  \node[box=crimson, below=1.15cm of amine] (amal1) {\textbf{4A. Amal}\\SimPy Digital Twin\\What-If \& ROI\\\scriptsize(\texttt{simulation.py})};
-  \node[box=crimson, right=of amal1] (amal2) {\textbf{4B. Amal}\\GenAI Advisor,\\API \& \texttt{pytest}\\\scriptsize(\texttt{advisor.py})};
-  \node[cylinder, draw=navy, fill=softbg, thick, shape border rotate=90, aspect=0.22, minimum width=2.4cm, minimum height=1.0cm, align=center, font=\footnotesize, below=1.15cm of yassir] (db) {\textbf{SQLAlchemy DB}\\PostgreSQL / SQLite};
+  \node[box=navy] (yassir) {\textbf{1. Yassir}\\Medallion Lakehouse\\\& DAG Pipeline};
+  \node[box=teal, right=of yassir] (jalal) {\textbf{2. Jalal}\\Finds Bottlenecks\\\& Rework Loops};
+  \node[box=amber, right=of jalal] (amine) {\textbf{3. Amine}\\Predicts Which\\Orders Will Be Late};
+  \node[box=crimson, below=1.15cm of jalal] (amal1) {\textbf{4A. Amal}\\Simulates ``What-If''\\Fixes (Digital Twin)};
+  \node[box=crimson, right=of amal1] (amal2) {\textbf{4B. Amal}\\Writes Action Plan\\\& Runs Tests};
+  \node[cylinder, draw=navy, fill=softbg, thick, shape border rotate=90, aspect=0.22, minimum width=2.4cm, minimum height=1.0cm, align=center, font=\footnotesize, below=1.15cm of yassir] (db) {\textbf{Database}\\PostgreSQL / SQLite};
 
-  \draw[arrow] (yassir) -- (amine);
+  \draw[arrow] (yassir) -- (jalal);
   \draw[arrow] (yassir) -- (db);
-  \draw[arrow] (db) -- (amine);
-  \draw[arrow] (amine) -- (jalal);
-  \draw[arrow] (amine) -- (amal1);
-  \draw[arrow] (jalal) -- (amal2);
+  \draw[arrow] (db) -- (jalal);
+  \draw[arrow] (jalal) -- (amine);
+  \draw[arrow] (jalal) -- (amal1);
+  \draw[arrow] (amine) -- (amal2);
   \draw[arrow] (amal1) -- (amal2);
 \end{tikzpicture}
-\caption{End-to-end backend data flow and module ownership across Yassir, Jalal, Amine, and Amal.}
+\caption{How data flows between Yassir, Jalal, Amine, and Amal.}
 \label{fig:arch}
 \end{figure}
 
 % ========================= SECTION 2: YASSIR =========================
-\section{Part 1 --- Yassir: Data Engineering, Synthetic P2P Log \& Ingestion}
+\section{Part 1 --- Yassir: Data Lakehouse (Bronze/Silver/Gold) \& DAG Pipeline}
 
-\begin{memberbox}{navy}{Owned Files \& Responsibilities (Yassir)}
-\textbf{Files:} \texttt{data/generate\_procurement\_log.py}, \texttt{data/sample\_procurement\_p2p.csv}, \texttt{backend/app/core/config.py}, \texttt{backend/app/core/database.py}, \texttt{backend/app/models/entities.py}, \texttt{backend/app/services/ingestion.py}, \texttt{backend/app/api/routes/datasets.py}.
+\begin{memberbox}{navy}{Yassir's Scope}
+\textbf{Files:} \texttt{data/generate\_procurement\_log.py}, \texttt{data/sample\_procurement\_p2p.csv}, \texttt{backend/app/models/entities.py}, \texttt{backend/app/services/ingestion.py}, \texttt{backend/app/services/dag\_pipeline.py}, \texttt{backend/app/api/routes/datasets.py}, \texttt{backend/app/api/routes/pipeline.py}.
 \end{memberbox}
 
-\subsection{What Was Built}
+\subsection{What Was Done (In Simple Words)}
 \begin{enumerate}[leftmargin=1.4em]
-  \item \textbf{Deterministic Synthetic P2P Event Log Generator (\texttt{SEED=42}):} Models an 8-step enterprise Purchase-to-Pay workflow across 6 months (\textbf{1,500 cases}, \textbf{12,520 events}) with log-normal step durations, resource pools, activity costs, PO amounts, departments (\texttt{IT}, \texttt{Operations}, \texttt{Marketing}, \texttt{Finance}), suppliers (\texttt{Supplier\_A}--\texttt{Supplier\_F}), and priority tiers.
-  \item \textbf{Four Injected Realistic Operational Flaws:}
+  \item \textbf{Built a Realistic Company Dataset:} Real companies do not share private ERP data with students. So Yassir wrote a Python script (\texttt{generate\_procurement\_log.py}) that generates \textbf{1,500 realistic purchase orders} over 6 months (\textbf{12,520 total steps}). Every order goes through 8 normal steps: \textit{Create Request $\rightarrow$ Budget Check $\rightarrow$ Manager Approval $\rightarrow$ Vendor Selection $\rightarrow$ Issue PO $\rightarrow$ Goods Receipt $\rightarrow$ Invoice Check $\rightarrow$ Payment}.
+  \item \textbf{Planted 4 Real-World Problems:} To make sure our AI and simulator have real problems to discover, Yassir intentionally injected 4 realistic flaws:
   \begin{itemize}[leftmargin=1.2em]
-    \item \textit{Approval Queue Bottleneck:} Only 2 managers (\texttt{Manager\_01}, \texttt{Manager\_02}) handle all 1,500 approvals, even though $\sim$45\% of POs are low-value ($< 5{,}000$ MAD).
-    \item \textit{Invoice Rework Ping-Pong:} \textbf{21.67\%} of cases fail \texttt{Invoice Verification} and loop back to \texttt{Issue Purchase Order} (214 times) or \texttt{Budget Verification} (111 times), adding $\sim$40h per rework transition.
-    \item \textit{Supplier Transit Variance:} \texttt{Supplier\_D} and \texttt{Supplier\_F} add 4--8 extra days at \texttt{Goods Receipt}.
-    \item \textit{Maverick Spending:} \textbf{8.13\%} of cases skip \texttt{Budget Verification}, triggering late audit delays.
+    \item \textit{Too Few Managers:} Only 2 managers (\texttt{Manager\_01}, \texttt{Manager\_02}) approve all 1,500 orders, even tiny orders under 5,000 MAD (45\% of all orders). This creates a huge waiting line.
+    \item \textit{Invoice Mistakes (Rework):} About \textbf{21.67\%} of orders fail the invoice check and bounce backward to fix the PO or budget, wasting $\sim$40 extra hours.
+    \item \textit{Slow Suppliers:} \texttt{Supplier\_D} and \texttt{Supplier\_F} consistently deliver 4 to 8 days late.
+    \item \textit{Rule Breakers (Maverick Spend):} \textbf{8.13\%} of orders skip the \textit{Budget Verification} step completely.
   \end{itemize}
-  \item \textbf{Relational Schema \& Ingestion Pipeline:} Built 4 SQLAlchemy 2.0 ORM tables (\texttt{datasets}, indexed \texttt{events}, \texttt{model\_runs}, \texttt{simulation\_runs}). Implemented \texttt{normalize\_dataframe()} and \texttt{ingest\_csv\_bytes()} to validate required columns (\texttt{case\_id}, \texttt{activity}, \texttt{timestamp}, \texttt{resource}), apply custom JSON column mappings, coerce UTC ISO-8601 timestamps, and bulk-insert rows via \texttt{POST /api/datasets/load-sample} and \texttt{POST /api/datasets/upload}.
+  \item \textbf{Built a Medallion Lakehouse (Bronze $\rightarrow$ Silver $\rightarrow$ Gold) + DAG Orchestrator:} Just like modern data warehouses (Databricks / Airflow), Yassir organized all data into three clean layers inside \texttt{data/lakehouse/} and built a \textbf{DAG (Directed Acyclic Graph)} runner (\texttt{dag\_pipeline.py}) that executes 6 tasks in strict dependency order (using Kahn's topological sort with cycle detection):
+  \begin{itemize}[leftmargin=1.2em]
+    \item \textbf{Bronze Layer (\texttt{bronze\_ingest}):} Saves an untouched, raw copy of the uploaded event log so original data is never lost.
+    \item \textbf{Silver Layer (\texttt{silver\_clean\_events}):} Removes duplicates, fixes UTC timestamps, maps columns, and computes waiting time between steps.
+    \item \textbf{Gold Layer (\texttt{gold\_process\_kpis}, \texttt{gold\_ml\_features}, \texttt{gold\_twin\_calibration}, \texttt{gold\_executive\_brief}):} Produces analytics-ready business tables (KPIs, bottleneck graph, ML prefix features, SimPy calibration, and the final AI brief).
+  \end{itemize}
+  Triggered via \texttt{POST /api/datasets/\{id\}/pipeline/run} and inspected via \texttt{GET /pipeline/status}.
 \end{enumerate}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.55cm and 0.65cm,
+  brz/.style={rectangle, draw=amber, fill=amber!14, thick, rounded corners=2pt, minimum width=2.2cm, minimum height=0.85cm, align=center, font=\scriptsize},
+  slv/.style={rectangle, draw=slate, fill=slate!12, thick, rounded corners=2pt, minimum width=2.3cm, minimum height=0.85cm, align=center, font=\scriptsize},
+  gld/.style={rectangle, draw=teal, fill=teal!12, thick, rounded corners=2pt, minimum width=2.35cm, minimum height=0.72cm, align=center, font=\scriptsize},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=slate}
+]
+  \node[brz] (b1) {\textbf{BRONZE}\\\texttt{bronze\_ingest}\\Raw Snapshot};
+  \node[slv, right=of b1] (s1) {\textbf{SILVER}\\\texttt{silver\_clean}\\Dedup + UTC + Wait};
+  \node[gld, right=of s1, yshift=0.95cm] (g1) {\textbf{GOLD:} Process KPIs\\\& Bottlenecks};
+  \node[gld, right=of s1] (g2) {\textbf{GOLD:} ML Prefix\\Feature Mart};
+  \node[gld, right=of s1, yshift=-0.95cm] (g3) {\textbf{GOLD:} SimPy Twin\\Calibration};
+  \node[gld, right=of g2, draw=navy, fill=navy!10] (g4) {\textbf{GOLD:} Executive\\AI Brief};
+
+  \draw[arr] (b1) -- (s1);
+  \draw[arr] (s1) -- (g1);
+  \draw[arr] (s1) -- (g2);
+  \draw[arr] (s1) -- (g3);
+  \draw[arr] (g1) -- (g4);
+  \draw[arr] (g2) -- (g4);
+  \draw[arr] (g3) -- (g4);
+\end{tikzpicture}
+\caption{Yassir's 6-node Medallion Lakehouse DAG (Bronze $\rightarrow$ Silver $\rightarrow$ Gold) executed in topological order.}
+\label{fig:dag}
+\end{figure}
 
 \begin{figure}[ht]
 \centering
@@ -175,37 +214,38 @@ Amal & Digital Twin (SimPy DES), GenAI Advisor \& Testing & \texttt{services/dig
   \draw[arr] (s1)--(s2); \draw[arr] (s2)--(s3); \draw[arr] (s3)--(s4);
   \draw[arr] (s4)--(s5); \draw[arr] (s5)--(s6); \draw[arr] (s6)--(s7); \draw[arr] (s7)--(s8);
 
-  % Maverick skip
-  \draw[mav] (s1.north) to[bend left=34] node[above, font=\tiny\color{amber}] {Maverick skip (8.1\%)} (s3.north);
-  % Rework loops
-  \draw[rw] (s7.south) to[bend left=34] node[below, font=\tiny\color{crimson}] {Rework: 214$\times$ (+40.2h)} (s5.south);
-  \draw[rw] (s7.south) to[bend left=42] node[below, font=\tiny\color{crimson}, pos=0.55] {Rework: 111$\times$ (+40.7h)} (s2.south);
-  % Bottleneck label
+  \draw[mav] (s1.north) to[bend left=34] node[above, font=\tiny\color{amber}] {Skipped Budget (8.1\%)} (s3.north);
+  \draw[rw] (s7.south) to[bend left=34] node[below, font=\tiny\color{crimson}] {Bounce back: 214$\times$ (+40.2h)} (s5.south);
+  \draw[rw] (s7.south) to[bend left=42] node[below, font=\tiny\color{crimson}, pos=0.55] {Bounce back: 111$\times$ (+40.7h)} (s2.south);
   \node[above=0.45cm of s3, font=\tiny\bfseries\color{crimson}] {2 Managers Only (45.0h wait)};
   \node[above=0.18cm of s6, font=\tiny\color{amber}] {Supplier D/F (+4--8d)};
 \end{tikzpicture}
-\caption{Purchase-to-Pay workflow and the four operational inefficiencies injected into the benchmark dataset.}
+\caption{The 8-step purchasing process and the 4 problems Yassir built into the data.}
 \label{fig:p2p}
 \end{figure}
 
-\textbf{Defense Talking Points (Yassir):} Explain why deterministic synthetic data guarantees reproducible grading without ERP credentials, how event logs differ from standard relational tables (case-centric event streams), and how dynamic column mapping lets the engine accept external CSV logs.
+\begin{tcolorbox}[colframe=navy, title=\textbf{How Yassir Should Explain This to Others}]
+``I built the data foundation and lakehouse pipeline. First, I created a deterministic generator producing 1,500 realistic purchase orders with 4 real-world flaws. Then I structured the data using a \textbf{Medallion Architecture (Bronze $\rightarrow$ Silver $\rightarrow$ Gold)} orchestrated by a \textbf{6-node DAG}: Bronze keeps the raw untouched log, Silver cleans and deduplicates it, and Gold builds the ready-to-use tables for Process Mining, XGBoost ML, the Digital Twin, and the AI Advisor---guaranteed to run in the right order.''
+\end{tcolorbox}
 
 % ========================= SECTION 3: JALAL =========================
-\section{Part 2 --- Jalal: Process Mining, Bottlenecks \& Conformance}
+\section{Part 2 --- Jalal: Process X-Ray (Process Mining)}
 
-\begin{memberbox}{teal}{Owned Files \& Responsibilities (Jalal)}
+\begin{memberbox}{teal}{Jalal's Scope}
 \textbf{Files:} \texttt{backend/app/services/process\_mining.py}, \texttt{backend/app/api/routes/mining.py}.
 \end{memberbox}
 
-\subsection{What Was Built}
+\subsection{What Was Done (In Simple Words)}
 \begin{enumerate}[leftmargin=1.4em]
-  \item \textbf{Case-Level KPI Extraction (\texttt{compute\_overview}):} Aggregates all 1,500 cases to compute mean cycle time (\textbf{187.63 h / 7.82 d}), median cycle time (\textbf{159.90 h / 6.66 d}), SLA breach rate (\textbf{26.87\%} exceeding 240 h), rework rate (\textbf{21.67\%}), maverick rate (\textbf{8.13\%}), total execution cost (\textbf{1,066,093.75 MAD}), and monthly cohort trends.
-  \item \textbf{Performance Directly-Follows Graph (\texttt{discover\_process\_map}):} Computes consecutive activity transitions $(a_i \rightarrow a_{i+1})$ and inter-event waiting times $\Delta t$. Ranks internal bottlenecks on a 0--100 normalized scale using a resource-scarcity pressure formula:
-  \[
-    S(a) = \frac{w_{\text{internal}}(a) \cdot \overline{\Delta t}_{\text{in}}(a) \cdot \left(\text{freq}(a)/N_{\text{cases}}\right)}{R(a)^{0.85}}
-  \]
-  where $R(a)$ is the distinct actor count and $w_{\text{internal}} = 0.35$ for external transit (\texttt{Goods Receipt}) versus $1.0$ for internal capacity queues. This isolates \texttt{Manager Approval} as the \#1 internal bottleneck (\textbf{100.0/100}, 44.96 h avg wait, 67,433.6 h total wait).
-  \item \textbf{Rework Detection, Variant Explorer \& Resource Workload (\texttt{compute\_variants\_and\_resources}):} Flags any edge where $\text{order}(a_{\text{target}}) \le \text{order}(a_{\text{source}})$ as a rework loop, extracts the top 10 execution variants with conformance flags (\textit{Happy path}, \textit{Rework Loop}, \textit{Skipped Budget Verification}), and ranks individual actors by event volume, average handling time, and bottleneck share. Exposed via \texttt{GET /overview}, \texttt{GET /process-map}, and \texttt{GET /variants}.
+  \item \textbf{Measured Overall Health (KPIs):} Jalal's code reads all 1,500 orders and calculates the company's baseline health:
+  \begin{itemize}[leftmargin=1.2em]
+    \item Average order time: \textbf{187.6 hours} ($\sim$7.8 days).
+    \item Late orders (missing the 10-day / 240h deadline): \textbf{26.87\%}.
+    \item Orders with rework (repeated steps): \textbf{21.67\%}.
+    \item Total process cost: \textbf{1,066,094 MAD}.
+  \end{itemize}
+  \item \textbf{Built the Process Map \& Bottleneck Finder:} Instead of guessing what happens, Jalal's engine connects every consecutive step ($A \rightarrow B$) and measures how many hours orders wait between them. To find \textit{controllable internal bottlenecks} (not just slow external shipping), it scores each step by waiting time, frequency, and how few staff members are assigned to it. Result: \textbf{Manager Approval} is ranked \#1 (\textbf{100/100 score}, 44.96h average wait, 67,433 total hours wasted).
+  \item \textbf{Spotted Rework Loops \& Rule Breakers:} Any arrow that goes \textit{backward} in the workflow is flagged as rework (e.g., \textit{Invoice Verification $\rightarrow$ Issue PO} happened 214 times). It also lists the top 10 most common paths (\textit{variants}) and shows how busy each employee is.
 \end{enumerate}
 
 \begin{table}[ht]
@@ -213,7 +253,7 @@ Amal & Digital Twin (SimPy DES), GenAI Advisor \& Testing & \texttt{services/dig
 \small
 \begin{tabular}{lrrrrr}
 \toprule
-\textbf{Activity} & \textbf{Bottleneck Score} & \textbf{Avg Wait (h)} & \textbf{Total Wait (h)} & \textbf{Resources} & \textbf{Executions} \\
+\textbf{Step Name} & \textbf{Bottleneck Score} & \textbf{Avg Wait (h)} & \textbf{Total Wait (h)} & \textbf{Staff} & \textbf{Times Run} \\
 \midrule
 \textbf{Manager Approval} & \textbf{100.0} & \textbf{44.96} & \textbf{67,433.6} & \textbf{2} & \textbf{1,500} \\
 Goods Receipt (External) & 43.8 & 79.38 & 119,066.8 & 3 & 1,500 \\
@@ -221,29 +261,30 @@ Payment Executed & 33.8 & 15.21 & 22,815.7 & 2 & 1,500 \\
 Invoice Verification & 32.7 & 17.05 & 31,120.1 & 3 & 1,825 \\
 \bottomrule
 \end{tabular}
-\caption{Measured bottleneck ranking extracted by Jalal's Process Mining engine on the 1,500-case log.}
+\caption{Top bottlenecks discovered by Jalal's Process Mining engine.}
 \label{tab:bottlenecks}
 \end{table}
 
-\textbf{Defense Talking Points (Jalal):} Explain how a Performance DFG differs from a static BPMN diagram (it reveals the \textit{as-is} process, not the theoretical \textit{to-be} diagram), why weighting by resource scarcity distinguishes controllable internal queues from external supplier shipping, and how rework loops inflate \texttt{Invoice Verification} to 1,825 executions for 1,500 cases.
+\begin{tcolorbox}[colframe=teal, title=\textbf{How Jalal Should Explain This to Others}]
+``Think of my part as an X-ray of the company. Companies draw ideal flowcharts on paper, but in reality, orders skip steps, bounce backward, and wait in queues. My engine reads the raw timestamps, draws the \textit{actual} process map, and proves with numbers that \texttt{Manager Approval} is the \#1 internal bottleneck---2 managers are holding up 1,500 orders for 45 hours each.''
+\end{tcolorbox}
 
 % ========================= SECTION 4: AMINE =========================
-\section{Part 3 --- Amine: Predictive Intelligence Engine (XGBoost)}
+\section{Part 3 --- Amine: Delay Forecaster (XGBoost AI)}
 
-\begin{memberbox}{amber}{Owned Files \& Responsibilities (Amine)}
+\begin{memberbox}{amber}{Amine's Scope}
 \textbf{Files:} \texttt{backend/app/services/ml\_predictor.py}, \texttt{backend/app/api/routes/predictions.py}.
 \end{memberbox}
 
-\subsection{What Was Built}
+\subsection{What Was Done (In Simple Words)}
 \begin{enumerate}[leftmargin=1.4em]
-  \item \textbf{Prefix-Based Feature Engineering (\texttt{\_build\_prefix\_dataset}):} Converts each historical case into intermediate in-flight snapshots (excluding the terminal \texttt{Payment Executed} event). For each prefix, extracts 9 operational features: 4 categorical (\texttt{current\_activity}, \texttt{department}, \texttt{supplier}, \texttt{priority}) and 5 numerical (\texttt{elapsed\_hours}, \texttt{step\_count}, \texttt{rework\_count}, \texttt{po\_amount}, \texttt{day\_of\_week}).
-  \item \textbf{Dual XGBoost Modeling \& Persistence (\texttt{train\_models}):} Fits a scikit-learn \texttt{ColumnTransformer} (\texttt{OneHotEncoder} + numerical passthrough) on an 80/20 stratified train/test split, then trains:
+  \item \textbf{Trained AI on ``Half-Finished'' Orders:} Predicting a delay \textit{after} an order is finished is useless. So Amine's code slices every historical order into mid-way snapshots (e.g., ``order is currently at Manager Approval, 48 hours have passed, supplier is Supplier\_D, amount is 24,000 MAD'').
+  \item \textbf{Trained Two XGBoost Models:} Using 80\% of the data for training and 20\% for testing:
   \begin{itemize}[leftmargin=1.2em]
-    \item \textbf{Remaining Cycle Time Regressor (\texttt{XGBRegressor}):} Predicts hours remaining until payment completion. Measured holdout performance: \textbf{MAE = 32.16 h}, \textbf{RMSE = 42.63 h}, \textbf{$R^2$ = 0.7829}.
-    \item \textbf{SLA Breach Classifier (\texttt{XGBClassifier}):} Predicts probability $P(\text{cycle\_time} > 240\text{h}) \in [0,1]$. Measured holdout performance: \textbf{ROC-AUC = 0.9735}, \textbf{F1 = 0.8636}.
+    \item \textbf{Time Predictor (\texttt{XGBRegressor}):} Estimates how many hours are left until payment. Error (MAE): \textbf{32.16 hours}, $R^2$ = \textbf{0.7829}.
+    \item \textbf{Late-Risk Classifier (\texttt{XGBClassifier}):} Outputs a 0--100\% probability that the order will miss the 10-day deadline. Accuracy (\textbf{ROC-AUC}): \textbf{0.9735} (97.4\% ranking accuracy, F1 = \textbf{0.8636}).
   \end{itemize}
-  Artifacts are persisted per dataset via \texttt{joblib} and metrics are logged in the \texttt{model\_runs} table.
-  \item \textbf{Explainability \& Live Inference API:} Extracts top 12 global feature importances (gain) plus deterministic per-case risk drivers (e.g., slow supplier, elapsed time $\ge 48$h, rework count $> 0$, high PO value, queued at approval). Exposed via \texttt{POST /ml/train}, \texttt{GET /ml/predictions}, and \texttt{POST /ml/predict-case}.
+  \item \textbf{Human-Readable Explanations:} Instead of a black-box score, Amine's code lists the top 3 reasons an order is risky (e.g., \textit{``Slow supplier (Supplier\_D) + Elapsed 48h + Queued at Manager Approval''}).
 \end{enumerate}
 
 \begin{figure}[ht]
@@ -254,11 +295,11 @@ Invoice Verification & 32.7 & 17.05 & 31,120.1 & 3 & 1,825 \\
   outblk/.style={rectangle, draw=navy, fill=softbg, thick, rounded corners=2pt, minimum width=2.55cm, minimum height=0.85cm, align=center, font=\scriptsize},
   arr/.style={-{Stealth[length=2mm]}, thick, color=slate}
 ]
-  \node[blk] (p1) {Event Log\\Prefix Slicing};
-  \node[blk, right=of p1] (p2) {\texttt{ColumnTransformer}\\OneHot + Numeric};
-  \node[outblk, right=of p2, yshift=0.55cm] (reg) {\textbf{XGBRegressor}\\MAE 32.16h \textbar{} $R^2$ 0.78};
-  \node[outblk, right=of p2, yshift=-0.55cm] (cls) {\textbf{XGBClassifier}\\AUC 0.9735 \textbar{} F1 0.86};
-  \node[blk, right=of p2, xshift=3.4cm] (exp) {Risk Tier + Top 3\\Delay Drivers};
+  \node[blk] (p1) {Slice Orders\\Mid-Process};
+  \node[blk, right=of p1] (p2) {Encode Features\\(Supplier, Amount, Step)};
+  \node[outblk, right=of p2, yshift=0.55cm] (reg) {\textbf{Time Predictor}\\MAE 32.16h \textbar{} $R^2$ 0.78};
+  \node[outblk, right=of p2, yshift=-0.55cm] (cls) {\textbf{Risk Classifier}\\AUC 0.9735 \textbar{} F1 0.86};
+  \node[blk, right=of p2, xshift=3.4cm] (exp) {Risk Tier + Top 3\\Plain Reasons};
 
   \draw[arr] (p1) -- (p2);
   \draw[arr] (p2) -- (reg);
@@ -266,25 +307,27 @@ Invoice Verification & 32.7 & 17.05 & 31,120.1 & 3 & 1,825 \\
   \draw[arr] (reg) -- (exp);
   \draw[arr] (cls) -- (exp);
 \end{tikzpicture}
-\caption{Amine's prefix-based XGBoost training, evaluation, and explainability pipeline.}
+\caption{How Amine's XGBoost pipeline turns in-flight order snapshots into risk warnings.}
 \label{fig:ml}
 \end{figure}
 
-\textbf{Defense Talking Points (Amine):} Explain why prefix-level training is essential (we must predict delays \textit{while a PO is still running}, not after it finishes), why ROC-AUC (0.9735) is more informative than raw accuracy on imbalanced SLA breaches, and how separating the preprocessor from XGBoost avoided scikit-learn 1.6 tag-compatibility issues.
+\begin{tcolorbox}[colframe=amber, title=\textbf{How Amine Should Explain This to Others}]
+``While Jalal looks at the past, my part looks at the future. I trained two XGBoost AI models on mid-process snapshots so that while a purchase order is still running, we can predict how many hours remain and whether it will miss its 10-day deadline---with 0.97 ROC-AUC. Best of all, it explains \textit{why} an order is risky in plain English so managers can intervene early.''
+\end{tcolorbox}
 
 % ========================= SECTION 5: AMAL =========================
-\section{Part 4 --- Amal: Digital Twin (SimPy), GenAI Advisor \& Testing}
+\section{Part 4 --- Amal: Virtual Simulator (Digital Twin) \& Advisor}
 
-\begin{memberbox}{crimson}{Owned Files \& Responsibilities (Amal)}
-\textbf{Files:} \texttt{backend/app/services/digital\_twin.py}, \texttt{backend/app/services/llm\_advisor.py}, \texttt{backend/app/api/routes/simulation.py}, \texttt{backend/app/api/routes/advisor.py}, \texttt{backend/app/schemas/contracts.py}, \texttt{backend/app/main.py}, \texttt{backend/tests/test\_engines.py}, \texttt{docker-compose.yml}.
+\begin{memberbox}{crimson}{Amal's Scope}
+\textbf{Files:} \texttt{backend/app/services/digital\_twin.py}, \texttt{backend/app/services/llm\_advisor.py}, \texttt{backend/app/api/routes/simulation.py}, \texttt{backend/app/api/routes/advisor.py}, \texttt{backend/app/main.py}, \texttt{backend/tests/test\_engines.py}, \texttt{docker-compose.yml}.
 \end{memberbox}
 
-\subsection{What Was Built}
+\subsection{What Was Done (In Simple Words)}
 \begin{enumerate}[leftmargin=1.4em]
-  \item \textbf{Log-Calibrated SimPy Discrete-Event Twin (\texttt{digital\_twin.py}):} Automatically extracts inter-arrival rate $\lambda$, per-activity resource capacities, mean step sojourn distributions, rework probability, maverick probability, and PO value samples directly from the database. Models parallel external supplier transit (\texttt{Goods Receipt}) separately from resource-constrained internal queues (\texttt{simpy.Resource}) to prevent artificial queue explosion. Runs 3 Monte Carlo replications and validates baseline accuracy against historical data (\textbf{91.8\% calibration accuracy}: 203.11 h simulated vs. 187.63 h historical).
-  \item \textbf{Five Configurable What-If Levers \& ROI Engine:} Supports (1) resource capacity scaling, (2) low-value PO auto-approval bypass ($\sim$5 min execution), (3) rework probability reduction, (4) RPA step speedup, and (5) demand surge stress testing. Computes net annual financial impact (labor + holding-time savings minus staffing/automation cost) and payback period in months.
-  \item \textbf{GenAI Executive Advisor (\texttt{llm\_advisor.py}):} Feeds compact telemetry (top bottlenecks, rework loops, latest simulation deltas) to Google Gemini (\texttt{gemini-2.0-flash}) with a \textbf{mandatory deterministic offline fallback} so live grading never fails without an API key. Returns strict JSON containing \texttt{executive\_summary}, ranked \texttt{root\_causes}, actionable \texttt{recommendations} with pre-configured \texttt{simpy\_parameters}, and compliance \texttt{risk\_notes}.
-  \item \textbf{API Orchestration, Contracts \& Automated Tests:} Wired all 12 FastAPI routes with Pydantic v2 validation, JSON report export (\texttt{GET /export-report}), Docker Compose setup, and a 4-test \texttt{pytest} suite verifying every analytical gate (\textbf{4/4 passed in 17.83 s}).
+  \item \textbf{Built a Virtual Copy of the Company (SimPy Digital Twin):} Amal's simulator reads the real event log to learn how fast orders arrive, how long each step takes, and how often rework happens. It then runs 400 virtual orders 3 times to verify it matches reality: \textbf{91.8\% calibration accuracy} (203.1h simulated vs. 187.6h real).
+  \item \textbf{Tested ``What-If'' Fixes Safely:} Users can test 5 levers without risking real money: (1) adding managers, (2) auto-approving small orders under 5,000 MAD, (3) cutting invoice rework, (4) speeding up a step, and (5) stress-testing a +60\% order surge. It also calculates annual savings in MAD and payback time in months.
+  \item \textbf{AI Executive Advisor + Offline Safety Net:} Connects to Google Gemini to write a plain-language diagnosis and action plan. If no API key is available during a demo, a built-in rule-based fallback generates the exact same structured advice so the system \textbf{never crashes}.
+  \item \textbf{Automated Quality Tests:} Wrote 4 automated \texttt{pytest} checks covering every engine and API route---all \textbf{4/4 pass in 17.83 seconds}.
 \end{enumerate}
 
 \begin{table}[ht]
@@ -292,14 +335,14 @@ Invoice Verification & 32.7 & 17.05 & 31,120.1 & 3 & 1,825 \\
 \small
 \begin{tabular}{lrrrrr}
 \toprule
-\textbf{Simulated Scenario} & \textbf{Cycle Delta} & \textbf{Throughput} & \textbf{SLA Shift} & \textbf{Net Annual ROI} & \textbf{Payback} \\
+\textbf{What-If Scenario} & \textbf{Time Saved} & \textbf{Throughput} & \textbf{SLA Gain} & \textbf{Net Annual Savings} & \textbf{Payback} \\
 \midrule
-Auto-Approve POs $< 5{,}000$ MAD & $-10.58\%$ & $+5.09\%$ & $+7.67$ pts & $+2{,}362{,}788$ MAD & 0.6 mo \\
-Add +1 Manager (Capacity $2 \rightarrow 3$) & $-4.96\%$ & $-1.05\%$ & $+3.00$ pts & $+909{,}735$ MAD & 2.0 mo \\
-\textbf{Combined (Auto $<5$k + 1 Mgr + 60\% Rework)} & \textbf{$-$19.09\%} & \textbf{$+$2.20\%} & \textbf{$+$14.33 pts} & \textbf{$+$4,121,249 MAD} & \textbf{0.8 mo} \\
+Auto-Approve Orders $< 5{,}000$ MAD & $-10.58\%$ & $+5.09\%$ & $+7.67$ pts & $+2{,}362{,}788$ MAD & 0.6 mo \\
+Hire +1 Manager ($2 \rightarrow 3$) & $-4.96\%$ & $-1.05\%$ & $+3.00$ pts & $+909{,}735$ MAD & 2.0 mo \\
+\textbf{Combined Fix (Auto $<5$k + 1 Mgr + 60\% Rework Cut)} & \textbf{$-$19.09\%} & \textbf{$+$2.20\%} & \textbf{$+$14.33 pts} & \textbf{$+$4,121,249 MAD} & \textbf{0.8 mo} \\
 \bottomrule
 \end{tabular}
-\caption{Measured SimPy Digital Twin scenario benchmarks (3 replications $\times$ 400 cases, 91.8\% calibration accuracy).}
+\caption{Real savings measured by Amal's SimPy Digital Twin (91.8\% calibration accuracy).}
 \label{tab:sim}
 \end{table}
 
@@ -310,34 +353,32 @@ Add +1 Manager (Capacity $2 \rightarrow 3$) & $-4.96\%$ & $-1.05\%$ & $+3.00$ pt
   blk/.style={rectangle, draw=crimson, fill=crimson!7, thick, rounded corners=2pt, minimum width=2.45cm, minimum height=0.9cm, align=center, font=\scriptsize},
   arr/.style={-{Stealth[length=2mm]}, thick, color=slate}
 ]
-  \node[blk] (c1) {Historical Log\\Calibration ($\lambda, \mu, R$)};
-  \node[blk, right=of c1] (c2) {Baseline Validation\\(91.8\% Accuracy)};
-  \node[blk, right=of c2] (c3) {What-If SimPy DES\\(5 Levers, 3 Reps)};
-  \node[blk, right=of c3] (c4) {Delta KPIs, ROI\\\& GenAI Advisor};
+  \node[blk] (c1) {Learn Speeds \&\\Queues from Log};
+  \node[blk, right=of c1] (c2) {Verify Baseline\\(91.8\% Match)};
+  \node[blk, right=of c2] (c3) {Test ``What-If''\\Levers in SimPy};
+  \node[blk, right=of c3] (c4) {Calculate ROI\\\& AI Action Plan};
 
   \draw[arr] (c1) -- (c2);
   \draw[arr] (c2) -- (c3);
   \draw[arr] (c3) -- (c4);
-  \draw[arr, dashed] (c4.south) -- ++(0,-0.45) -| node[below, pos=0.25, font=\tiny\color{slate}] {Recommended SimPy Preset Feedback Loop} (c3.south);
+  \draw[arr, dashed] (c4.south) -- ++(0,-0.45) -| node[below, pos=0.25, font=\tiny\color{slate}] {1-Click Preset Sent Back to Simulator} (c3.south);
 \end{tikzpicture}
-\caption{Amal's closed-loop SimPy Digital Twin calibration, simulation, and GenAI recommendation cycle.}
+\caption{Amal's closed-loop Digital Twin simulation and AI Advisor cycle.}
 \label{fig:simpy}
 \end{figure}
 
-\textbf{Defense Talking Points (Amal):} Explain why a Digital Twin is superior to static spreadsheets (it captures nonlinear queueing congestion under Poisson arrivals), why calibration accuracy (91.8\%) proves the twin mirrors reality before testing changes, and why the deterministic fallback guarantees zero-failure offline demonstrations.
+\begin{tcolorbox}[colframe=crimson, title=\textbf{How Amal Should Explain This to Others}]
+``Before a company spends money hiring staff or buying automation software, they want proof it will work. I built a Digital Twin in SimPy that mimics their real workflow with 91.8\% accuracy. We can test ideas---like auto-approving orders under 5,000 MAD---and see that it cuts cycle time by 19\% and pays for itself in under a month. I also built the AI Advisor and automated test suite so everything runs reliably.''
+\end{tcolorbox}
 
 % ========================= SECTION 6: REMAINING WORK =========================
-\section{Verification Status \& Remaining $\sim$30\% Roadmap}
+\section{What Is Left to Finish ($\sim$30\% Remaining)}
 
-\begin{itemize}[leftmargin=1.4em]
-  \item \textbf{Verified Checks:} \texttt{python data/generate\_procurement\_log.py} (1,500 cases, 12,520 events) and \texttt{pytest backend/tests/test\_engines.py -v} (\textbf{4/4 tests passed}: bottleneck/rework discovery, XGBoost speed \& ROC-AUC $> 0.75$, SimPy calibration $\ge 85\%$ \& auto-approval delta, full 12-endpoint API smoke test).
-  \item \textbf{Remaining Items ($\sim$30\%):}
-  \begin{enumerate}[leftmargin=1.2em]
-    \item \textit{Yassir:} Add IEEE XES log parser alongside CSV in \texttt{services/ingestion.py} and compile preliminary user-survey analysis for the ENSAH report.
-    \item \textit{Jalal:} Export automated benchmark tables (\texttt{docs/BENCHMARKS.md}) and conformance audit figures for the final French report.
-    \item \textit{Amine:} Add cross-validation stability plots and supplier-level risk breakdown endpoints.
-    \item \textit{Amal:} Verify full cold-start \texttt{docker compose up --build} against PostgreSQL 16, test live Gemini/OpenAI API keys, and finalize the ENSAH risk/feasibility matrix and PowerPoint defense slides.
-  \end{enumerate}
-\end{itemize}
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Yassir:} Add support for IEEE XES event-log files (in addition to CSV) and summarize the preliminary user survey for the final ENSAH report.
+  \item \textbf{Jalal:} Export clean benchmark tables (\texttt{docs/BENCHMARKS.md}) and conformance charts for the final French report.
+  \item \textbf{Amine:} Add supplier-level risk breakdown charts and cross-validation stability checks.
+  \item \textbf{Amal:} Run a full \texttt{docker compose up --build} test with PostgreSQL 16, test live Gemini API keys, and finalize the ENSAH risk/budget matrix and PowerPoint defense slides.
+\end{enumerate}
 
 \end{document}
