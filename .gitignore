@@ -1,0 +1,29 @@
+# Python / Backend
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+backend/processtwin.db
+backend/artifacts/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Environment & Secrets
+.env
+*.local
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# OS / Editor
+.DS_Store
+Thumbs.db

@@ -1,0 +1,334 @@
+Copy and paste the blueprint below directly into your AI coding agent (Claude Code, Cursor, Windsurf, etc.). It is structured as an executable engineering specification covering the full stack, the `yassirHam/frontend-skills` requirement, and every functional expectation from the ENSAH brief.
+
+---
+
+# Master Implementation Plan: ProcessTwin AI
+
+## 1. Agent Directive & Project Identity
+
+You are building **ProcessTwin AI**, an academic enterprise prototype for **Équipe 11** (*ProcessTwin AI: Design and Development of an Intelligent Business Process Optimization Platform Using Process Mining, Artificial Intelligence and Digital Twins*).
+
+* **Core Mission:** Deliver a functional, non-CRUD prototype focused on a single real-world enterprise workflow—**Procurement (Purchase-to-Pay / P2P)**—that ingests event logs, discovers the real process, detects bottlenecks, predicts case delays, simulates organizational changes via a Digital Twin, and generates executive recommendations.
+* **Scope Discipline:** Prioritize depth and reliability on the core analytical engines over bloated secondary features (no complex user roles, no paid ERP integrations, no unnecessary boilerplate).
+
+
+* **CRITICAL FRONTEND RULE (Execute Before Writing UI Code):**
+1. Fetch, clone, or inspect the GitHub repository **`yassirHam/frontend-skills`** (`[https://github.com/yassirHam/frontend-skills](https://github.com/yassirHam/frontend-skills)`) before scaffolding or styling any frontend file.
+2. Read all skills, design guidelines, component patterns, tokens, layout rules, and anti-patterns defined in `yassirHam/frontend-skills`.
+3. Explicitly follow every convention in that repository for typography, color systems, spacing, motion, component structure, and dashboard polish. Do not fall back to generic default Tailwind templates or unstyled boilerplate.
+
+
+
+---
+
+## 2. Architecture & Monorepo Structure
+
+```text
+processtwin-ai/
+├── docker-compose.yml
+├── .env.example
+├── README.md                         # Setup, architecture diagram, team module map
+├── data/
+│   ├── generate_procurement_log.py   # Deterministic synthetic P2P event log generator
+│   └── sample_procurement_p2p.csv    # Pre-generated 1,500-case demo dataset (~11,000 events)
+├── backend/
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── app/
+│   │   ├── main.py                   # FastAPI entrypoint, CORS, lifespan startup
+│   │   ├── core/
+│   │   │   ├── config.py             # Pydantic settings (DB URL, LLM keys, defaults)
+│   │   │   └── database.py           # SQLAlchemy 2.0 + PostgreSQL engine
+│   │   ├── models/                   # ORM models (Dataset, EventLog, SimulationRun, AnalysisCache)
+│   │   ├── schemas/                  # Pydantic v2 request/response contracts
+│   │   ├── api/routes/
+│   │   │   ├── datasets.py           # Upload CSV/XES, load sample, dataset metadata
+│   │   │   ├── mining.py             # Process graph (DFG), variants, bottlenecks, KPIs
+│   │   │   ├── predictions.py        # Train/evaluate XGBoost, predict active cases & risk
+│   │   │   ├── simulation.py         # Run SimPy baseline vs. what-if scenarios
+│   │   │   └── advisor.py            # LLM executive brief & recommendation engine
+│   │   └── services/
+│   │       ├── ingestion.py          # CSV/XES validation, column mapping, normalization
+│   │       ├── process_mining.py     # PM4Py discovery, DFG performance, rework detection
+│   │       ├── ml_predictor.py       # Feature engineering, XGBoost duration & SLA risk models
+│   │       ├── digital_twin.py       # SimPy DES calibrated from real event log distributions
+│   │       └── llm_advisor.py        # Prompt builder + LLM provider + rule-based fallback
+│   └── tests/                        # Pytest suite (mining accuracy, ML metrics, SimPy delta)
+└── frontend/                         # React + Vite + TypeScript (governed by yassirHam/frontend-skills)
+    ├── Dockerfile
+    ├── package.json
+    └── src/
+        ├── api/                      # Typed Axios/Fetch client
+        ├── components/               # Reusable UI following yassirHam/frontend-skills
+        ├── features/
+        │   ├── upload/               # CSV dropzone, column mapper, 1-click sample loader
+        │   ├── process-map/          # Interactive DFG visualization (React Flow)
+        │   ├── bottlenecks/          # Waiting time heatmaps, rework loops, variant explorer
+        │   ├── predictions/          # Delay risk table, feature importance, what-if case scorer
+        │   ├── digital-twin/         # Scenario builder + Baseline vs. Simulated comparison
+        │   └── ai-advisor/           # Executive brief, ROI estimates, downloadable JSON/CSV report
+        └── pages/
+
+```
+
+### Technology Stack
+
+| Layer | Technology | Role |
+| --- | --- | --- |
+| **Frontend** | React 18+, Vite, TypeScript, React Flow, Recharts/ECharts | Interactive dashboard built strictly with `yassirHam/frontend-skills` |
+| **Backend** | FastAPI, Pydantic v2, Uvicorn | Async REST API & orchestration |
+| **Process Mining** | PM4Py, Pandas, NumPy | DFG discovery, performance metrics, variant & rework analysis |
+| **Machine Learning** | XGBoost, Scikit-learn, Joblib | Cycle time regression & SLA breach classification |
+| **Digital Twin** | SimPy, SciPy | Discrete-event simulation (DES) with calibrated distributions |
+| **Generative AI** | Google Gemini / OpenAI API + structured fallback | Natural-language diagnosis, root-cause narrative & action plan |
+| **Database** | PostgreSQL 16 (SQLAlchemy + Alembic) | Datasets, normalized events, saved simulations, model metrics |
+| **Deployment** | Docker & Docker Compose | Reproducible one-command local startup |
+
+---
+
+## 3. Data Strategy & Synthetic Procurement Generator
+
+To guarantee an impressive live demo without requiring SAP/ERP credentials, build `data/generate_procurement_log.py` first and run it to create `data/sample_procurement_p2p.csv`.
+
+### Standard Event Log Schema
+
+Every ingested CSV/XES must map to these columns:
+
+* **Required:** `case_id` (PO number), `activity` (step name), `timestamp` (ISO-8601), `resource` (actor/role, e.g., `Manager_01`, `ERP_Bot`, `Buyer_03`).
+* **Enrichment Attributes (optional on upload, included in sample):** `cost` (activity execution cost in EUR/MAD), `po_amount` (order value), `department` (`IT`, `Operations`, `Marketing`, `Finance`), `supplier` (`Supplier_A`..`Supplier_F`), `priority` (`Standard`, `Urgent`).
+
+### Injected Realistic Inefficiencies (So AI & Simulation Have Real Findings)
+
+Design the Procurement workflow with 8 core activities:
+
+1. `Create Purchase Request`
+2. `Budget Verification`
+3. `Manager Approval`
+4. `Vendor Selection`
+5. `Issue Purchase Order`
+6. `Goods Receipt`
+7. `Invoice Verification`
+8. `Payment Executed`
+
+Inject **4 intentional, measurable operational problems** into the synthetic generator (1,500 cases across 6 months):
+
+1. **Approval Bottleneck:** Only 2 managers (`Manager_01`, `Manager_02`) handle `Manager Approval`, creating a multi-day queue—even for low-value requests under 5,000 MAD (representing 45% of volume).
+2. **Rework Loop (Ping-Pong):** 22% of cases fail `Invoice Verification` due to price/quantity mismatch and loop back to `Issue Purchase Order` or `Budget Verification`, adding +3.5 days and extra labor cost.
+3. **Supplier Variance:** `Supplier_D` and `Supplier_F` consistently delay `Goods Receipt` by 4–8 extra days compared to peers.
+4. **Maverick / Non-Compliant Path:** 8% of cases skip `Budget Verification` before `Issue Purchase Order`, triggering late audit blocks.
+
+### PostgreSQL Tables
+
+* `datasets`: `id`, `name`, `filename`, `row_count`, `case_count`, `created_at`, `column_mapping_json`, `sla_threshold_hours`.
+* `events`: `id`, `dataset_id` (FK, indexed), `case_id` (indexed), `activity`, `timestamp`, `resource`, `cost`, `po_amount`, `department`, `supplier`.
+* `model_runs`: `id`, `dataset_id`, `rmse_hours`, `mae_hours`, `roc_auc`, `feature_importances_json`, `trained_at`.
+* `simulation_runs`: `id`, `dataset_id`, `scenario_name`, `parameters_json`, `baseline_kpis_json`, `simulated_kpis_json`, `delta_summary_json`, `created_at`.
+
+---
+
+## 4. Core Intelligence Engines (Technical Specs)
+
+### 4.1 Process Mining Engine (`services/process_mining.py`)
+
+Use `PM4Py` (`pm4py.format_dataframe`, `pm4py.discover_performance_dfg`, `pm4py.get_variants_as_tuples`):
+
+* **KPI Extraction:** Total cases, total events, median & mean cycle time (hours/days), SLA breach rate (configurable threshold, default 10 days), total process cost, rework rate (% of cases with repeated activities).
+* **Performance DFG Export:** Return JSON directly consumable by **React Flow**:
+* `nodes`: `{ id, label, frequency, avg_service_time_hrs, total_cost, bottleneck_score (0-100), is_bottleneck }`
+* `edges`: `{ id, source, target, frequency, avg_waiting_time_hrs, median_waiting_time_hrs, is_rework_loop, bottleneck_severity }`
+
+
+* **Variant Analysis:** Top 10 execution paths with case count, percentage share, avg duration, and deviation flags (e.g., skipped steps or rework loops).
+* **Resource Workload:** Event volume, average handling time, and bottleneck share per resource/role.
+
+### 4.2 Predictive Analytics Engine (`services/ml_predictor.py`)
+
+Train two models per dataset using `Scikit-learn` pipelines + `XGBoost`:
+
+1. **Remaining Cycle Time Regressor (`XGBRegressor`):** Given a partial prefix of an active case (current activity, elapsed time, step count, rework count so far, `po_amount`, `department`, `supplier`, day-of-week), predict remaining hours until `Payment Executed`. Report **MAE**, **RMSE**, and **$R^2$**.
+2. **SLA Breach Classifier (`XGBClassifier`):** Predict probability ($0\text{--}1$) that a case will exceed the SLA threshold. Report **ROC-AUC**, **F1-score**, and **Precision/Recall**.
+3. **Explainability:** Extract global feature importances (and per-case top 3 risk drivers) so the UI explains *why* a specific Purchase Order is flagged as high risk (e.g., *"PO amount > 20k + Supplier_D + pending Manager Approval for 48h"*).
+
+### 4.3 Digital Twin Simulation Engine (`services/digital_twin.py`)
+
+Build a real discrete-event simulator in **`SimPy`** calibrated directly from the uploaded event log (not hardcoded numbers):
+
+* **Automatic Calibration from Log:**
+* Estimate inter-arrival rate ($\lambda$) from case start timestamps.
+* Build empirical transition probability matrix $P(a_{next} \mid a_{curr}, \text{po\_amount\_tier})$.
+* Fit service/sojourn time distributions (e.g., log-normal / triangular) per activity and count active resources per activity from the log.
+* Run a **Baseline Validation Simulation** (e.g., 500 simulated cases across 3 replications) and compare Simulated Baseline Cycle Time vs. Historical Cycle Time to display a **Digital Twin Calibration Accuracy (%)** metric.
+
+
+* **Configurable What-If Levers (User Controls in UI):**
+1. **Resource Capacity:** Add/remove staff at any activity (e.g., `Manager Approval` capacity: `2 -> 4`).
+2. **Automation Rule (Auto-Approval):** Automatically bypass `Manager Approval` for orders below a user-defined `po_amount` threshold (e.g., `< 5,000 MAD`), cutting step time to ~5 minutes.
+3. **Rework Reduction:** Reduce invoice mismatch/rework probability by $X\%$ (simulating automated 3-way invoice matching).
+4. **Activity Speedup:** Reduce processing time of a chosen step by $X\%$ (simulating RPA/digitization).
+5. **Demand Surge Stress Test:** Increase incoming purchase request volume by $+20\%$ to $+100\%$ to test system resilience.
+
+
+* **Simulation Outputs (Baseline vs. What-If):**
+* Average & P90 cycle time (hours/days) and % reduction.
+* Throughput (cases completed per month) and % increase.
+* SLA compliance rate (%).
+* Queue waiting time per activity (before vs. after).
+* Resource utilization % per activity.
+* Estimated annual cost impact (labor cost savings minus estimated intervention cost for new staff/automation) and ROI payback period.
+
+
+
+### 4.4 Generative AI Decision Advisor (`services/llm_advisor.py`)
+
+* Feed a compact, structured JSON summary (top 3 bottlenecks, top rework loops, ML top delay drivers, and latest Digital Twin scenario deltas) to the LLM (support Gemini API or OpenAI API via `.env`).
+* Return **strict JSON** containing:
+* `executive_summary`: 3-sentence plain-language diagnosis.
+* `root_causes`: Ranked list of operational issues tied to exact numbers from the log.
+* `recommendations`: 3–5 concrete optimization actions, each specifying target step, suggested SimPy parameters (so the user can click **"Simulate this Recommendation"** directly in the UI!), expected cycle-time reduction, and implementation effort (`Low` / `Medium` / `High`).
+* `risk_notes`: Organizational or compliance risks of the change (e.g., fraud risk when raising auto-approval limits).
+
+
+* **Mandatory Deterministic Fallback:** If no LLM API key is provided in `.env`, automatically generate the exact same structured JSON using a well-crafted rule-based analytical template so the prototype **never crashes** during grading or offline demos.
+
+---
+
+## 5. Backend REST API Contract (FastAPI)
+
+| Method & Endpoint | Purpose | Key Payload / Output |
+| --- | --- | --- |
+| `POST /api/datasets/load-sample` | Loads `sample_procurement_p2p.csv` into DB | Returns `dataset_id`, summary stats |
+| `POST /api/datasets/upload` | Uploads custom CSV/XES with column mapping | Multipart file + mapping JSON → `dataset_id` |
+| `GET /api/datasets/{id}/overview` | Executive KPIs & timeline | Cycle time, SLA %, cost, rework %, case trend |
+| `GET /api/datasets/{id}/process-map` | PM4Py Performance DFG | React Flow `nodes[]`, `edges[]`, bottlenecks |
+| `GET /api/datasets/{id}/variants` | Process variants & resource workload | Top variants, conformance flags, resource table |
+| `POST /api/datasets/{id}/ml/train` | Trains XGBoost regressor & classifier | MAE, RMSE, $R^2$, ROC-AUC, feature importances |
+| `GET /api/datasets/{id}/ml/predictions` | Predicts risk for active/recent cases | Case list with `predicted_remaining_hrs`, `breach_prob`, `drivers[]` |
+| `POST /api/datasets/{id}/ml/predict-case` | Interactive single-case risk estimator | Input partial case attributes → predicted duration & risk |
+| `POST /api/datasets/{id}/simulate` | Runs SimPy Baseline + What-If scenario | Scenario config → Calibration accuracy, Baseline vs. What-If KPIs, per-step queue comparison |
+| `GET /api/datasets/{id}/simulations` | History of saved scenarios | List of past runs for multi-scenario comparison |
+| `POST /api/datasets/{id}/advisor/generate` | Generates GenAI executive brief | Optional `simulation_run_id` → Structured JSON recommendations + 1-click simulation presets |
+| `GET /api/datasets/{id}/export-report` | Exports metrics & simulation JSON/CSV | Ready for academic report charts & tables |
+
+---
+
+## 6. Frontend Blueprint (`yassirHam/frontend-skills` Mandatory)
+
+### Step 0: Mandatory Repository Ingestion
+
+Before creating `frontend/`, inspect `[https://github.com/yassirHam/frontend-skills](https://github.com/yassirHam/frontend-skills)` thoroughly. Document in a brief `frontend/DESIGN_NOTES.md` which exact skills, visual language, typography, color tokens, spacing rules, and component patterns from `yassirHam/frontend-skills` you are applying. Every page below must strictly adhere to those guidelines.
+
+### Core Views & User Journey (Storyboard Alignment)
+
+Build a cohesive, responsive workspace with a clean navigation sidebar and persistent top dataset selector + **"Load Sample Procurement Log"** button:
+
+1. **Executive Overview (`/`)**
+* KPI strip: Total Cases, Avg Cycle Time, SLA Breach Rate, Rework Rate, Total Process Cost.
+* Bottleneck spotlight card (top delay activity + hours lost).
+* Monthly throughput & cycle-time trend chart.
+* Quick-launch actions: *"Inspect Process Map"*, *"Run Digital Twin"*, *"Generate AI Brief"*.
+
+
+2. **Process Discovery & Bottleneck Map (`/process-map`)**
+* Interactive **React Flow** directed graph rendered from PM4Py DFG output.
+* Toggle view modes: **Frequency View** vs. **Performance/Bottleneck Heatmap View** (nodes/edges color-scaled by waiting time; rework loops clearly highlighted with dashed animated arcs).
+* Side drawer on node/edge click showing service time distribution, waiting time, assigned resources, and cost.
+* Bottom/tabbed **Process Variants Explorer** showing top paths vs. happy path.
+
+
+3. **Predictive Intelligence (`/predictions`)**
+* Model health banner showing live XGBoost validation metrics (MAE, $R^2$, ROC-AUC) + **"Retrain Model"** trigger.
+* Feature importance horizontal bar chart explaining primary drivers of delay.
+* **At-Risk Purchase Orders Table** filterable by risk tier (`High` / `Medium` / `Low`) with inline risk driver pills.
+* **Interactive Case Simulator Modal/Panel:** Enter a hypothetical PO (`po_amount`, `department`, `supplier`, current step) to get real-time predicted completion time and SLA breach probability.
+
+
+4. **Digital Twin Lab (`/digital-twin`)** *(Hero Feature)*
+* Left Panel (**Scenario Controls**): Calibration accuracy badge, interactive sliders/toggles for:
+* Resource capacities per activity (`Manager Approval`, `Invoice Verification`, etc.)
+* Auto-approval PO threshold (MAD)
+* Rework reduction %
+* Step automation speedup %
+* Demand surge multiplier %
+* **"Run Simulation"** CTA + Scenario Preset buttons (e.g., *"Auto-Approve < 5k"*, *"Add 1 Manager"*, *"Eliminate Invoice Rework"*).
+
+
+* Right Panel (**Impact Comparison**):
+* Side-by-side KPI delta cards (Baseline vs. What-If with % improvement badges).
+* Grouped bar chart comparing **Waiting Time per Activity** (Before vs. After).
+* Resource utilization gauge/bars and **Estimated Annual Cost & ROI Card**.
+* Saved scenarios comparison table.
+
+
+
+
+5. **AI Optimization Advisor (`/advisor`)**
+* Executive narrative diagnosis grounded in real numbers from the current dataset.
+* Actionable recommendation cards—each featuring a **"Test in Digital Twin"** button that navigates to `/digital-twin` with the recommended SimPy parameters pre-filled.
+* Risk & governance callouts (compliance, change management).
+* **"Export Analysis Bundle"** button (downloads JSON/CSV tables of KPIs, ML metrics, and simulation results for the final project report).
+
+
+6. **Data Ingestion (`/datasets`)**
+* Drag-and-drop CSV/XES uploader with interactive column-mapping preview (`case_id`, `activity`, `timestamp`, `resource`, `cost`, `po_amount`).
+* One-click **"Reset / Load Procurement Sample Dataset"** button.
+
+
+
+---
+
+## 7. Phased Implementation Order & Verification Gates
+
+Execute strictly in this sequence. Do not advance to the next phase until the current phase passes its verification check.
+
+1. **Phase 1 — Frontend Skills Audit & Project Scaffolding**
+* Inspect `yassirHam/frontend-skills` and write `frontend/DESIGN_NOTES.md`.
+* Scaffold monorepo, `docker-compose.yml` (PostgreSQL + Backend + Frontend), `.env.example`, and `data/generate_procurement_log.py`.
+* *Gate:* Running `python data/generate_procurement_log.py` generates `sample_procurement_p2p.csv` with 1,500 cases and verifiable approval bottleneck + ~22% rework rate.
+
+
+2. **Phase 2 — Database, Ingestion & PM4Py Process Mining**
+* Implement SQLAlchemy models, dataset ingestion, and `services/process_mining.py`.
+* *Gate:* `pytest` confirms `Manager Approval` is detected as the #1 bottleneck and rework edges are accurately flagged on the sample dataset.
+
+
+3. **Phase 3 — ML Predictor (XGBoost) & Digital Twin (SimPy)**
+* Implement `services/ml_predictor.py` and `services/digital_twin.py`.
+* *Gate:* `pytest` confirms: (a) ML model trains in <10s with ROC-AUC > 0.75, (b) SimPy baseline calibration is within ±15% of historical avg cycle time, and (c) enabling auto-approval `< 5,000` measurably reduces simulated cycle time and manager queue time.
+
+
+4. **Phase 4 — FastAPI Routes & GenAI Advisor**
+* Wire all endpoints in `backend/app/api/routes/`, implement `services/llm_advisor.py` (with offline deterministic fallback), and verify OpenAPI docs at `/docs`.
+* *Gate:* End-to-end API smoke test runs cleanly from `load-sample` → `process-map` → `ml/train` → `simulate` → `advisor/generate`.
+
+
+5. **Phase 5 — Frontend Implementation (`yassirHam/frontend-skills`)**
+* Build all 6 views in `frontend/` strictly applying `yassirHam/frontend-skills` patterns. Connect all charts, React Flow process graph, Digital Twin controls, and the *"Test in Digital Twin"* advisor bridge.
+* *Gate:* `npm run build` succeeds with zero TypeScript errors; every view renders live backend data with loading, empty, and error states.
+
+
+6. **Phase 6 — Dockerization, Tests & Academic Report Assets**
+* Verify `docker compose up --build` starts the full stack cleanly and auto-seeds or exposes 1-click sample loading.
+* Generate a `docs/BENCHMARKS.md` script output containing real measured KPIs (historical vs. simulated scenarios, ML metrics) ready to copy into the ENSAH project report and PowerPoint deck.
+
+
+
+
+
+---
+
+## 8. Academic Deliverable Alignment (Équipe 11)
+
+Ensure the repository README and modular code structure clearly reflect a clean **4-member team division** and support the mandatory ENSAH deliverables (Report, Interactive Prototype, PowerPoint):
+
+| Team Member | Codebase Ownership | Report & Defense Contribution |
+| --- | --- | --- |
+| **Member 1** | `data/` + `services/ingestion.py` + `services/process_mining.py` | Problem study, Procurement dataset design, PM4Py discovery & bottleneck analysis |
+| **Member 2** | `services/ml_predictor.py` + `services/digital_twin.py` | Predictive modeling (XGBoost), SimPy Digital Twin calibration, Before/After test results |
+| **Member 3** | `backend/app/api/` + `models/` + `services/llm_advisor.py` + `docker-compose.yml` | System architecture, API design, GenAI integration, technical risks & deployment |
+| **Member 4** | `frontend/` (using `yassirHam/frontend-skills`) | UX storyboard, React Flow process visualization, Digital Twin interactive UI & live demo |
+
+* **Non-Negotiable Demo Rule:** Running `docker compose up --build` and clicking **"Load Sample Procurement Log"** must take a professor from raw event log → interactive bottleneck process map → ML delay predictions → live SimPy what-if simulation → AI ROI brief in under **3 minutes**, with zero manual terminal fixes required.
+
+---
+
+Would you like me to also generate the **4-person ENSAH project report outline and risk/feasibility matrix** in French to pair with this codebase once your AI builds it?
