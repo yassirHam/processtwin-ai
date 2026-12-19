@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Historical Process Mining & Conformance Baseline (Part 2 — Jalal)
+## 1. Historical Process Mining & Conformance Baseline
 
 | Metric | Measured Value |
 | --- | ---: |
@@ -38,7 +38,7 @@
 
 ---
 
-## 2. Predictive delay monitoring (Amine)
+## 2. Predictive Delay Monitoring
 
 Every snapshot of a purchase order stays in the same partition. The stratified holdout reserves 300 entire orders (2,238 snapshots) and trains on 1,200. Each cross-validation fold fits its own preprocessing. The chronological test trains on 1,134 orders completed before 25 May 2026 at 17:39:20 UTC, excludes 66 orders crossing the cutoff and evaluates 300 later orders.
 
@@ -52,7 +52,7 @@ Scores measure prediction quality across snapshots on the synthetic sample. Real
 
 ---
 
-## 3. SimPy Digital Twin (Part 4 — Amal)
+## 3. SimPy Digital Twin
 
 Five independent replications per scenario use seeds 100–104 and 400 orders each. All changes refer to the unchanged replay at historical demand, including the surge scenarios. Mean cycle time is 203.96 h versus 187.63 h in the synthetic log, giving 91.3% agreement on that metric. The baseline cycle range is 201.41–208.76 h and the approximate 95% confidence interval for the mean is 200.30–207.62 h. The baseline meets 78.55% of deadlines.
 

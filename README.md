@@ -2,7 +2,7 @@
 
 **ProcessTwin AI** is an enterprise Purchase-to-Pay (P2P) process optimization platform unifying a Bronze--Silver--Gold Medallion Lakehouse, Empirical Process Mining & Conformance Checking, Prefix-Based Predictive Delay Monitoring (XGBoost), a Log-Calibrated Discrete-Event Digital Twin (SimPy), and a Structured Markdown Executive Advisor.
 
-**Team (Équipe 11 — ENSAH TDIA3):** Yassir HAMRI · Jalal GRINI · Amine ESSAOUIQUI · Amal DADDA AMAMI
+**Authors (ENSAH — TDIA3):** Yassir HAMRI · Jalal GRINI · Amine ESSAOUIQUI · Amal DADDA AMAMI
 
 ---
 
@@ -53,7 +53,5 @@ npm run dev
 backend/.venv/Scripts/pytest backend/tests -v
 ```
 
-
-## Team 11 defense
-
-The [rehearsal script](docs/ProcessTwin_AI_Equipe11_15min.md) and [live demo guide](docs/DEMO_GUIDE_EQUIPE11.md) share a single 15-minute clock. Each person has 2:15 of slides and one 90-second demo. Use the [current benchmarks](docs/BENCHMARKS.md) for model and scenario results. The older tracked team report predates order-level validation.
+### Benchmarks
+See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured process mining, conformance, XGBoost predictive evaluation, and 5-replication Monte Carlo Digital Twin results.
