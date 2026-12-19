@@ -16,6 +16,22 @@ frontend/dist/
 .env
 *.local
 
+# Local agent / internal notes & scratch
+AGENTS.md
+CLAUDE.md
+frontend/DESIGN_NOTES.md
+tasks/
+.kiro/
+ppt_flowline/
+ppt_studio/
+ppt_world/
+docs/rapport/
+docs/*.pdf
+docs/*.tex
+docs/*.pptx
+oouma_ppt_plan.txt
+frontend/tsconfig.tsbuildinfo
+
 # LaTeX build artifacts
 *.aux
 *.log
