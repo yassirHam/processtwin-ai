@@ -25,10 +25,9 @@ tasks/
 ppt_flowline/
 ppt_studio/
 ppt_world/
-docs/rapport/
-docs/*.pdf
-docs/*.tex
-docs/*.pptx
+docs/
+project_plan.txt
+Projet-TDIA3-II&D.pdf
 oouma_ppt_plan.txt
 frontend/tsconfig.tsbuildinfo
 

@@ -52,6 +52,3 @@ npm run dev
 ```bash
 backend/.venv/Scripts/pytest backend/tests -v
 ```
-
-### Benchmarks
-See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured process mining, conformance, XGBoost predictive evaluation, and 5-replication Monte Carlo Digital Twin results.
