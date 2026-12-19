@@ -14,9 +14,9 @@
 - **Process Mining & Conformance (`backend/app/services/process_mining.py`):**
   - Directly-Follows Graph (DFG) discovery, resource-weighted controllable bottleneck scoring, backward rework-loop detection, token-replay conformance fitness, and per-supplier transit latency decomposition.
 - **Predictive Analytics (`backend/app/services/ml_predictor.py`):**
-  - Leakage-free in-flight prefix `XGBClassifier` (SLA breach risk) and `XGBRegressor` (remaining cycle time) with 5-fold stratified cross-validation, supplier/department calibration breakdowns, and live drift monitoring.
+  - In-flight prefix `XGBClassifier` (SLA breach risk) and `XGBRegressor` (remaining cycle time) with order-level holdout, five grouped folds, a separate chronological test, supplier/department calibration breakdowns, and live drift monitoring.
 - **Digital Twin & Executive Advisor (`backend/app/services/digital_twin.py`, `llm_advisor.py`):**
-  - Log-calibrated 5-replication Monte Carlo SimPy simulator with financial ROI/payback and +60% demand surge stress tests.
+  - Log-calibrated 5-replication Monte Carlo SimPy simulator with 95% intervals for simulated means, estimated first-year value and payback and +60% demand surge stress tests.
   - Structured Markdown executive advisor supporting Google Gemini, OpenAI, and deterministic offline fallback.
 - **Frontend Workbench (`frontend/`):**
   - WebGL 3D landing page (`/`) and interactive operational workbench (`/overview`, `/process-map`, `/predictions`, `/digital-twin`, `/advisor`, `/pipeline`, `/datasets`).
@@ -50,5 +50,10 @@ npm run dev
 
 ### Tests
 ```bash
-backend/.venv/Scripts/pytest backend/tests/test_engines.py -v
+backend/.venv/Scripts/pytest backend/tests -v
 ```
+
+
+## Team 11 defense
+
+The [rehearsal script](docs/ProcessTwin_AI_Equipe11_15min.md) and [live demo guide](docs/DEMO_GUIDE_EQUIPE11.md) share a single 15-minute clock. Each person has 2:15 of slides and one 90-second demo. Use the [current benchmarks](docs/BENCHMARKS.md) for model and scenario results. The older tracked team report predates order-level validation.

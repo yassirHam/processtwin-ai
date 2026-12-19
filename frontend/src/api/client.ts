@@ -136,6 +136,11 @@ export interface ConformanceResponse {
 }
 
 export interface ModelDiagnostics {
+  validation?: {
+    train_orders: number;
+    test_orders: number;
+    chronological: { train_orders: number; test_orders: number; purged_orders: number; roc_auc: number; mae_hours: number } | null;
+  };
   cv_stability: {
     folds: number;
     roc_auc_mean: number;
@@ -228,6 +233,8 @@ export interface SimulationResponse {
   simulated: SimulationKpis;
   monte_carlo?: {
     replications: number;
+    cycle_time_ci95_hrs?: [number, number];
+    sla_compliance_ci95_pct?: [number, number];
     baseline_cycle_min_hrs: number;
     baseline_cycle_max_hrs: number;
     cycle_time_min_hrs: number;

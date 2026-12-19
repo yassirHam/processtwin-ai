@@ -37,7 +37,11 @@ def simulate_scenario(
         scenario_name=payload.scenario_name,
         parameters_json=json.dumps(payload.model_dump()),
         baseline_kpis_json=json.dumps(result["baseline"]),
-        simulated_kpis_json=json.dumps(result["simulated"]),
+        # Keep the run's uncertainty with its KPIs. Older rows lack this optional block.
+        simulated_kpis_json=json.dumps({
+            **result["simulated"],
+            "_diagnostics": {key: result[key] for key in ("calibration", "monte_carlo")},
+        }),
         delta_summary_json=json.dumps(result["delta"]),
     )
     db.add(run)
@@ -62,15 +66,18 @@ def list_simulations(dataset_id: int, db: Session = Depends(get_db)):
         .limit(20)
         .all()
     )
-    return [
-        {
+    history = []
+    for r in runs:
+        simulated = json.loads(r.simulated_kpis_json)
+        diagnostics = simulated.pop("_diagnostics", {})
+        history.append({
+            **diagnostics,
             "id": r.id,
             "scenario_name": r.scenario_name,
             "parameters": json.loads(r.parameters_json),
             "baseline": json.loads(r.baseline_kpis_json),
-            "simulated": json.loads(r.simulated_kpis_json),
+            "simulated": simulated,
             "delta": json.loads(r.delta_summary_json),
             "created_at": r.created_at,
-        }
-        for r in runs
-    ]
+        })
+    return history

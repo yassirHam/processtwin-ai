@@ -38,25 +38,32 @@
 
 ---
 
-## 2. Predictive Delay Monitoring — XGBoost + 5-Fold CV (Part 3 — Amine)
+## 2. Predictive delay monitoring (Amine)
 
-| Model | Evaluation Split | Primary Metric | Secondary Metric |
-| --- | --- | ---: | ---: |
-| `XGBClassifier` (SLA Breach) | 20% Holdout Test | **ROC-AUC = 0.9735** | **F1 = 0.8636** |
-| `XGBClassifier` (SLA Breach) | 5-Fold Stratified CV | **0.9663 ± 0.0014** | **0.8639 ± 0.0049** |
-| `XGBRegressor` (Remaining Time) | 20% Holdout Test | **MAE = 32.16 h** | **R² = 0.7829** (RMSE 42.63 h) |
-| `XGBRegressor` (Remaining Time) | 5-Fold Stratified CV | **33.03 ± 0.17 h** | — |
+Every snapshot of a purchase order stays in the same partition. The stratified holdout reserves 300 entire orders (2,238 snapshots) and trains on 1,200. Each cross-validation fold fits its own preprocessing. The chronological test trains on 1,134 orders completed before 25 May 2026 at 17:39:20 UTC, excludes 66 orders crossing the cutoff and evaluates 300 later orders.
+
+| Evaluation | ROC-AUC | F1 | MAE (h) | RMSE (h) | R² |
+|---|---:|---:|---:|---:|---:|
+| Held-out orders | 0.9152 | 0.8043 | 38.41 | 51.25 | 0.6965 |
+| Five grouped folds, mean ± SD | 0.9318 ± 0.0150 | 0.8302 ± 0.0243 | 35.39 ± 0.63 | — | — |
+| Later orders | 0.9477 | 0.8463 | 35.87 | 47.79 | 0.7436 |
+
+Scores measure prediction quality across snapshots on the synthetic sample. Real supplier and purchasing patterns could differ.
 
 ---
 
-## 3. SimPy Digital Twin — 5-Replication Monte Carlo Scenarios (Part 4 — Amal)
+## 3. SimPy Digital Twin (Part 4 — Amal)
 
-- **Baseline Calibration Accuracy:** **91.3%** (Simulated baseline `203.96 h`, MC range `[201.41 h – 208.76 h]` vs. Historical `187.63 h`)
+Five independent replications per scenario use seeds 100–104 and 400 orders each. All changes refer to the unchanged replay at historical demand, including the surge scenarios. Mean cycle time is 203.96 h versus 187.63 h in the synthetic log, giving 91.3% agreement on that metric. The baseline cycle range is 201.41–208.76 h and the approximate 95% confidence interval for the mean is 200.30–207.62 h. The baseline meets 78.55% of deadlines.
 
-| Scenario (5 Replications, 400 Cases/Rep) | Sim. Cycle (h) | MC Range [Min – Max] | Cycle Delta | SLA Delta | MC SLA Range | Net Annual ROI (MAD) | Payback |
-| --- | ---: | --- | ---: | ---: | --- | ---: | ---: |
-| Auto-Approve `< 5,000 MAD` | 181.39 | `[178.27 – 184.63]` | -11.07% | +7.35 pts | `[83.8% – 89.0%]` | +2,438,883 | 0.6 mo |
-| Hire `+1 Manager` (2 → 3) | 193.30 | `[190.19 – 196.74]` | -5.23% | +2.25 pts | `[76.5% – 86.0%]` | +958,616 | 1.9 mo |
-| **Combined Fix (Auto <5k + 1 Mgr + 60% Rework Cut)** | **165.38** | **`[162.64 – 168.05]`** | **-18.92%** | **+14.50 pts** | **`[92.0% – 94.3%]`** | **+4,034,668** | **0.8 mo** |
-| Stress Test (`+60% Demand Surge`, No Fix) | 203.94 | `[198.93 – 208.65]` | -0.01% | +0.20 pts | `[75.0% – 82.0%]` | +2,136 | — |
-| **Combined Fix Under `+60% Demand Surge`** | **164.56** | **`[163.52 – 165.86]`** | **-19.32%** | **+15.55 pts** | **`[93.3% – 95.0%]`** | **+4,118,860** | **0.8 mo** |
+| Scenario | Mean cycle (h) | Observed range (h) | 95% CI for mean (h) | Cycle change | SLA change | 95% CI for mean SLA (%) | First-year net value (MAD) | Payback |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Auto-approve below 5,000 MAD | 181.39 | 178.27–184.63 | 178.38–184.40 | -11.07% | +7.35 pts | 83.21–88.59 | +2,438,883 | 0.6 mo |
+| Add a third manager | 193.30 | 190.19–196.74 | 189.82–196.78 | -5.23% | +2.25 pts | 76.56–85.04 | +951,827 | 1.9 mo |
+| **Combine both with 60% less rework** | **165.38** | 162.64–168.05 | 162.19–168.58 | **-18.92%** | **+14.50 pts** | 91.90–94.20 | **+4,034,668** | 0.8 mo |
+| 60% demand surge alone | 243.65 | 222.47–261.99 | 225.61–261.70 | +19.46% | -27.70 pts | 34.89–66.81 | -4,238,158 | — |
+| Combined changes under 60% surge | 167.30 | 164.02–170.82 | 164.05–170.54 | -17.97% | +15.20 pts | 92.65–94.85 | +3,821,519 | 0.9 mo |
+
+The two-sided Student t intervals use the replication mean ± 2.776 × sample standard deviation / √5. They measure simulation variability conditional on the model and its inputs. Five runs give limited precision. The demand surge increases arrivals while holding service speed fixed. Approval waits rise from 42.99 h to 82.43 h under the surge and fall to 17.59 h with the combined changes under the same surge.
+
+First-year value holds volume at 197.8 orders/month × 12 and counts signed changes in processing costs and time valued at 45 MAD per order-hour. It subtracts 180,000 MAD per added employee and 120,000 MAD once for automation. Payback estimates months of gross benefits needed to cover the full first-year intervention budget. Finance should validate these assumptions before using the figures for spending decisions.

@@ -146,7 +146,7 @@ function Predictions({ datasetId }: { datasetId: number }) {
         <div className="kpi-item">
           <div className="kpi-item__label">R² score</div>
           <div className="kpi-item__value">{data.metrics.r2_score.toFixed(3)}</div>
-          <div className="kpi-item__sub">20% holdout validation</div>
+          <div className="kpi-item__sub">{data.diagnostics?.validation ? data.diagnostics.validation.test_orders + " held-out orders" : "Holdout validation"}</div>
         </div>
         <div className="kpi-item">
           <div className="kpi-item__label">High-risk active POs</div>
@@ -182,9 +182,10 @@ function Predictions({ datasetId }: { datasetId: number }) {
               </span>
             </div>
 
+            {data.diagnostics.cv_stability.folds > 0 ? (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
               <div style={{ padding: 12, borderRadius: 6, background: "var(--bg-well)", border: "1px solid var(--border)" }}>
-                <div style={{ fontSize: 11, color: "var(--ink-3)" }}>5-Fold ROC-AUC</div>
+                <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{data.diagnostics.cv_stability.folds}-fold ROC-AUC</div>
                 <div className="mono" style={{ fontSize: 15, fontWeight: 600, color: "var(--teal)" }}>
                   {data.diagnostics.cv_stability.roc_auc_mean.toFixed(4)}
                 </div>
@@ -193,7 +194,7 @@ function Predictions({ datasetId }: { datasetId: number }) {
                 </div>
               </div>
               <div style={{ padding: 12, borderRadius: 6, background: "var(--bg-well)", border: "1px solid var(--border)" }}>
-                <div style={{ fontSize: 11, color: "var(--ink-3)" }}>5-Fold F1</div>
+                <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{data.diagnostics.cv_stability.folds}-fold F1</div>
                 <div className="mono" style={{ fontSize: 15, fontWeight: 600 }}>
                   {data.diagnostics.cv_stability.f1_mean.toFixed(4)}
                 </div>
@@ -202,7 +203,7 @@ function Predictions({ datasetId }: { datasetId: number }) {
                 </div>
               </div>
               <div style={{ padding: 12, borderRadius: 6, background: "var(--bg-well)", border: "1px solid var(--border)" }}>
-                <div style={{ fontSize: 11, color: "var(--ink-3)" }}>5-Fold MAE</div>
+                <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{data.diagnostics.cv_stability.folds}-fold MAE</div>
                 <div className="mono" style={{ fontSize: 15, fontWeight: 600 }}>
                   {data.diagnostics.cv_stability.mae_mean.toFixed(1)}h
                 </div>
@@ -212,6 +213,16 @@ function Predictions({ datasetId }: { datasetId: number }) {
               </div>
             </div>
 
+            ) : <p>Too few orders per class for five-fold validation.</p>}
+            {data.diagnostics.validation && (
+              <div style={{ fontSize: 13, lineHeight: 1.5, color: "var(--ink-2)" }}>
+                <strong>Validation by order</strong>
+                <p>All snapshots from each order stay together. The holdout uses {data.diagnostics.validation.train_orders} training orders and {data.diagnostics.validation.test_orders} test orders.</p>
+                {data.diagnostics.validation.chronological ? (
+                  <p>On {data.diagnostics.validation.chronological.test_orders} later orders, ROC-AUC was {data.diagnostics.validation.chronological.roc_auc.toFixed(4)} and mean absolute error was {data.diagnostics.validation.chronological.mae_hours.toFixed(2)} hours. We excluded {data.diagnostics.validation.chronological.purged_orders} orders crossing the cutoff.</p>
+                ) : <p>Insufficient data for a separate chronological test.</p>}
+              </div>
+            )}
             <div style={{ fontSize: 12.5, color: "var(--ink-2)", lineHeight: 1.55 }}>
               {data.diagnostics.drift.signals.map((sig, i) => (
                 <div key={i}>• {sig}</div>

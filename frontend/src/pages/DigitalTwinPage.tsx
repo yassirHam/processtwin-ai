@@ -6,6 +6,7 @@ import { useDataset } from "../context/DatasetContext";
 
 const scenarios = [
   { name: "Auto-approve under 5,000 MAD", staff: 2, threshold: 5000, rework: 0, speed: 0, surge: 0 },
+  { name: "Combined changes", staff: 3, threshold: 5000, rework: 60, speed: 0, surge: 0 },
   { name: "Add one manager", staff: 3, threshold: 0, rework: 0, speed: 0, surge: 0 },
   { name: "Cut invoice rework by 70%", staff: 2, threshold: 0, rework: 70, speed: 35, surge: 0 },
   { name: "Increase demand by 60%", staff: 2, threshold: 0, rework: 0, speed: 0, surge: 60 },
@@ -65,15 +66,18 @@ function Comparison({ run }: { run: SavedRun }) {
       </div>
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", gap: 12, borderTop: "1px solid var(--border)", marginTop: 18, paddingTop: 16 }}>
         <div>
-          <div style={{ color: "var(--ink-2)", fontSize: 13 }}>Estimated annual net impact</div>
+          <div style={{ color: "var(--ink-2)", fontSize: 13 }}>Estimated first-year net impact</div>
           <strong style={{ fontSize: 20, color: delta.net_annual_impact_mad >= 0 ? "var(--teal)" : "var(--crimson)" }}>{money(delta.net_annual_impact_mad)}</strong>
         </div>
-        <span>{delta.payback_months != null ? delta.payback_months + " months to payback" : "No payback estimate"}</span>
+        <span>{delta.payback_months > 0 ? delta.payback_months + " months to payback" : "No payback estimate"}</span>
       </div>
       {range && (
         <details style={{ marginTop: 16, color: "var(--ink-2)", fontSize: 13 }}>
           <summary style={{ cursor: "pointer" }}>Variation across {range.replications} simulation runs</summary>
           <p style={{ marginTop: 10 }}>Cycle time ranged from {range.cycle_time_min_hrs} to {range.cycle_time_max_hrs} hours. On-time completion ranged from {range.sla_compliance_min_pct}% to {range.sla_compliance_max_pct}%.</p>
+          {range.cycle_time_ci95_hrs && range.sla_compliance_ci95_pct && (
+            <p>95% confidence intervals for the simulated means are {range.cycle_time_ci95_hrs.join(" to ")} hours for cycle time and {range.sla_compliance_ci95_pct.join("% to ")}% for on-time completion.</p>
+          )}
         </details>
       )}
     </section>
@@ -113,7 +117,7 @@ function Lab({ datasetId }: { datasetId: number }) {
         speedup_activity: draft.speed > 0 ? "Invoice Verification" : null,
         speedup_pct: draft.speed,
         demand_surge_pct: draft.surge,
-        num_cases: 350,
+        num_cases: 400,
       };
       const res = await api.runSimulation(datasetId, payload);
       const saved = { ...res, id: res.simulation_run_id, created_at: new Date().toISOString() };
@@ -145,7 +149,7 @@ function Lab({ datasetId }: { datasetId: number }) {
       speed: pendingSimPreset.speedup_pct ?? 0,
       surge: pendingSimPreset.demand_surge_pct ?? 0,
     });
-    executeSimulation({ ...pendingSimPreset, num_cases: 350 });
+    executeSimulation({ ...pendingSimPreset, num_cases: 400 });
     setPendingSimPreset(null);
   }, [pendingSimPreset]);
 
@@ -184,7 +188,7 @@ function Lab({ datasetId }: { datasetId: number }) {
           <button className="btn btn--primary" style={{ width: "100%", height: 42 }} onClick={()=>executeSimulation()} disabled={running || !draft.name.trim()}>
             <Play size={15} /> {running ? "Simulating…" : "Run simulation"}
           </button>
-          <small style={{ color: "var(--ink-2)", textAlign: "center" }}>5 runs of 350 cases each</small>
+          <small style={{ color: "var(--ink-2)", textAlign: "center" }}>5 runs of 400 cases each</small>
         </aside>
         <div style={{ display: "grid", gap: 20, minWidth: 0, gridTemplateColumns:"minmax(0,1fr)" }} aria-busy={running}>
           {error && <p role="alert" className="sheet">{error}</p>}

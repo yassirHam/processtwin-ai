@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import simpy
+from scipy.stats import t
 
 from app.services.process_mining import compute_case_metrics
 
@@ -124,12 +125,12 @@ def _run_single_replication(
             sojourn = sample_dur(act, service_override) * cap_factor
 
             # External supplier transit (Goods Receipt) happens in parallel; internal steps use
-            # bounded active service time (< interarrival * cap) to prevent artificial queue explosion
+            # a service cap calibrated once. A surge changes arrivals, never staff speed.
             if act == "Goods Receipt":
                 wait_times[act].append(sojourn * 0.85)
                 yield env.timeout(sojourn)
             else:
-                active_service = min(sojourn * 0.18, interarrival * base_cap * 0.72)
+                active_service = min(sojourn * 0.18, cal["interarrival_hrs"] * base_cap * 0.72)
                 passive_wait = max(0.0, sojourn - active_service)
                 with resources[act].request() as req:
                     yield req
@@ -212,6 +213,13 @@ def _average_replications(reps: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _mean_ci95(values: list[float]) -> list[float]:
+    """Two-sided Student t interval across independent replication means."""
+    mean = float(np.mean(values))
+    margin = float(t.ppf(0.975, len(values) - 1) * np.std(values, ddof=1) / math.sqrt(len(values)))
+    return [round(mean - margin, 2), round(mean + margin, 2)]
+
+
 def run_digital_twin_simulation(
     df: pd.DataFrame,
     scenario: dict[str, Any],
@@ -236,6 +244,9 @@ def run_digital_twin_simulation(
     base_cycles = [r["avg_cycle_hrs"] for r in baseline_reps]
     monte_carlo = {
         "replications": num_replications,
+        "baseline_cycle_ci95_hrs": _mean_ci95(base_cycles),
+        "cycle_time_ci95_hrs": _mean_ci95(sim_cycles),
+        "sla_compliance_ci95_pct": _mean_ci95(sim_slas),
         "baseline_cycle_min_hrs": round(float(np.min(base_cycles)), 2),
         "baseline_cycle_max_hrs": round(float(np.max(base_cycles)), 2),
         "cycle_time_min_hrs": round(float(np.min(sim_cycles)), 2),
@@ -263,11 +274,11 @@ def run_digital_twin_simulation(
     )
     sla_delta_pts = round(whatif["sla_compliance_pct"] - baseline["sla_compliance_pct"], 2)
 
-    # Annual ROI estimation
+    # Compare equal annual volumes. Preserve losses when a scenario slows processing.
     annual_cases = baseline["throughput_per_month"] * 12.0
-    annual_labor_savings = max(0.0, (baseline["avg_case_cost"] - whatif["avg_case_cost"]) * annual_cases)
+    annual_labor_savings = (baseline["avg_case_cost"] - whatif["avg_case_cost"]) * annual_cases
     # Time-value savings (hours saved * 45 MAD/hr operational holding cost)
-    hours_saved_per_case = max(0.0, baseline["avg_cycle_hrs"] - whatif["avg_cycle_hrs"])
+    hours_saved_per_case = baseline["avg_cycle_hrs"] - whatif["avg_cycle_hrs"]
     annual_time_savings = hours_saved_per_case * 45.0 * annual_cases
     gross_annual_savings = annual_labor_savings + annual_time_savings
 

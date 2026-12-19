@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import json
+from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import joblib
@@ -10,7 +11,6 @@ import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.metrics import f1_score, mean_absolute_error, mean_squared_error, r2_score, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, train_test_split
-from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 from xgboost import XGBClassifier, XGBRegressor
 
@@ -76,6 +76,47 @@ def _model_artifact_path(dataset_id: int) -> Path:
     return MODEL_DIR / f"dataset_{dataset_id}_xgb.joblib"
 
 
+def model_is_current(dataset_id: int, sla_threshold_hours: float) -> bool:
+    path = _model_artifact_path(dataset_id)
+    if not path.exists():
+        return False
+    artifact = joblib.load(path)
+    return "metrics" in artifact and artifact["sla_threshold_hours"] == sla_threshold_hours
+
+
+def get_model_metrics(dataset_id: int) -> dict[str, Any]:
+    """Use the same model version for scores, explanations and predictions."""
+    artifact = joblib.load(_model_artifact_path(dataset_id))
+    return {**artifact["metrics"], "feature_importances": artifact["feature_importances"]}
+
+
+def _order_splits(orders: pd.DataFrame):
+    """Split order IDs once, then expand them to prefix rows during evaluation."""
+    labels = orders["sla_breach"]
+    counts = labels.value_counts()
+    if len(counts) < 2 or counts.min() < 2:
+        raise ValueError("Training requires at least two late and two on-time orders.")
+    train, test = train_test_split(
+        orders.index, test_size=max(2, int(np.ceil(len(orders) / 5))),
+        random_state=42, stratify=labels,
+    )
+    if labels.loc[test].nunique() < 2:
+        # Stratification can round a very rare outcome down to zero test orders.
+        rare = labels.loc[train].loc[lambda s: s != labels.loc[test].iloc[0]].index[0]
+        train = train.drop(rare).append(test[:1])
+        test = test[1:].append(pd.Index([rare]))
+    folds = []
+    if counts.min() >= 5:
+        splitter = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+        folds = [(orders.index[a], orders.index[b]) for a, b in splitter.split(orders, labels)]
+
+    # Labels for orders still open at the cutoff would not yet be available.
+    cutoff = orders["start"].sort_values().iloc[-len(test)]
+    earlier = orders.index[orders["end"] < cutoff]
+    later = orders.index[orders["start"] >= cutoff]
+    return train, test, folds, earlier, later, cutoff
+
+
 def train_models(dataset_id: int, df: pd.DataFrame, sla_threshold_hours: float = 240.0) -> dict[str, Any]:
     prefix_df = _build_prefix_dataset(df, sla_threshold_hours)
     if len(prefix_df) < 50:
@@ -84,45 +125,46 @@ def train_models(dataset_id: int, df: pd.DataFrame, sla_threshold_hours: float =
     X = prefix_df[CATEGORICAL_FEATURES + NUMERIC_FEATURES]
     y_reg = prefix_df["remaining_hours"].values
     y_cls = prefix_df["sla_breach"].values
+    orders = prefix_df.groupby("case_id")[["sla_breach"]].first()
+    orders = orders.join(df.groupby("case_id")["timestamp"].agg(start="min", end="max"))
+    train, test, folds, earlier, later, cutoff = _order_splits(orders)
 
-    X_train, X_test, yr_train, yr_test, yc_train, yc_test = train_test_split(
-        X, y_reg, y_cls, test_size=0.2, random_state=42, stratify=y_cls if len(np.unique(y_cls)) > 1 else None
-    )
+    def evaluate(train_ids, test_ids):
+        tr = prefix_df["case_id"].isin(train_ids).to_numpy()
+        va = prefix_df["case_id"].isin(test_ids).to_numpy()
+        prep = _make_preprocessor()
+        x_train = prep.fit_transform(X.loc[tr])
+        x_test = prep.transform(X.loc[va])
+        params = dict(n_estimators=120, max_depth=5, learning_rate=0.08,
+                      subsample=0.85, colsample_bytree=0.85, random_state=42, n_jobs=2)
+        reg = XGBRegressor(**params).fit(x_train, y_reg[tr])
+        cls = XGBClassifier(**params, eval_metric="logloss").fit(x_train, y_cls[tr])
+        remaining = np.maximum(0.0, reg.predict(x_test))
+        prob = cls.predict_proba(x_test)[:, 1]
+        scores = {
+            "mae_hours": float(mean_absolute_error(y_reg[va], remaining)),
+            "rmse_hours": float(np.sqrt(mean_squared_error(y_reg[va], remaining))),
+            "r2_score": float(r2_score(y_reg[va], remaining)),
+            "roc_auc": float(roc_auc_score(y_cls[va], prob)),
+            "f1_score": float(f1_score(y_cls[va], prob >= 0.5, zero_division=0)),
+        }
+        return scores, prep, reg, cls, va, remaining, prob
 
-    prep = _make_preprocessor()
-    X_train_t = prep.fit_transform(X_train)
-    X_test_t = prep.transform(X_test)
+    def rounded(scores):
+        return {key: round(value, 2 if key.endswith("_hours") else 4)
+                for key, value in scores.items()}
 
-    reg_model = XGBRegressor(
-        n_estimators=120,
-        max_depth=5,
-        learning_rate=0.08,
-        subsample=0.85,
-        colsample_bytree=0.85,
-        random_state=42,
-        n_jobs=2,
-    )
-    reg_model.fit(X_train_t, yr_train)
-    yr_pred = reg_model.predict(X_test_t)
-    mae = float(mean_absolute_error(yr_test, yr_pred))
-    rmse = float(np.sqrt(mean_squared_error(yr_test, yr_pred)))
-    r2 = float(r2_score(yr_test, yr_pred))
-
-    cls_model = XGBClassifier(
-        n_estimators=120,
-        max_depth=5,
-        learning_rate=0.08,
-        subsample=0.85,
-        colsample_bytree=0.85,
-        random_state=42,
-        eval_metric="logloss",
-        n_jobs=2,
-    )
-    cls_model.fit(X_train_t, yc_train)
-    yc_prob = cls_model.predict_proba(X_test_t)[:, 1]
-    yc_pred = (yc_prob >= 0.5).astype(int)
-    roc_auc = float(roc_auc_score(yc_test, yc_prob)) if len(np.unique(yc_test)) > 1 else 0.5
-    f1 = float(f1_score(yc_test, yc_pred, zero_division=0))
+    scores, prep, reg_model, cls_model, mask, yr_pred, yc_prob = evaluate(train, test)
+    X_test, yc_test = X.loc[mask], y_cls[mask]
+    validation = {"train_orders": len(train), "test_orders": len(test), "chronological": None}
+    if all(orders.loc[ids, "sla_breach"].nunique() == 2 for ids in (earlier, later)):
+        validation["chronological"] = {
+            **rounded(evaluate(earlier, later)[0]),
+            "cutoff": cutoff.isoformat(),
+            "train_orders": len(earlier),
+            "test_orders": len(later),
+            "purged_orders": len(orders) - len(earlier) - len(later),
+        }
 
     # Feature importances aggregated cleanly
     feature_names = list(prep.get_feature_names_out())
@@ -139,53 +181,12 @@ def train_models(dataset_id: int, df: pd.DataFrame, sla_threshold_hours: float =
         reverse=True,
     )[:12]
 
-    # 5-fold stratified cross-validation stability audit
-    cv_aucs: list[float] = []
-    cv_f1s: list[float] = []
-    cv_maes: list[float] = []
-    if len(np.unique(y_cls)) > 1 and len(prefix_df) >= 100:
-        skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-        for tr_idx, va_idx in skf.split(X, y_cls):
-            cv_prep = _make_preprocessor()
-            X_tr_cv = cv_prep.fit_transform(X.iloc[tr_idx])
-            X_va_cv = cv_prep.transform(X.iloc[va_idx])
-
-            cv_cls = XGBClassifier(
-                n_estimators=70,
-                max_depth=5,
-                learning_rate=0.09,
-                subsample=0.85,
-                colsample_bytree=0.85,
-                random_state=42,
-                eval_metric="logloss",
-                n_jobs=2,
-            )
-            cv_cls.fit(X_tr_cv, y_cls[tr_idx])
-            p_va = cv_cls.predict_proba(X_va_cv)[:, 1]
-            cv_aucs.append(float(roc_auc_score(y_cls[va_idx], p_va)))
-            cv_f1s.append(float(f1_score(y_cls[va_idx], (p_va >= 0.5).astype(int), zero_division=0)))
-
-            cv_reg = XGBRegressor(
-                n_estimators=70,
-                max_depth=5,
-                learning_rate=0.09,
-                subsample=0.85,
-                colsample_bytree=0.85,
-                random_state=42,
-                n_jobs=2,
-            )
-            cv_reg.fit(X_tr_cv, y_reg[tr_idx])
-            cv_maes.append(float(mean_absolute_error(y_reg[va_idx], cv_reg.predict(X_va_cv))))
-
-    cv_stability = {
-        "folds": len(cv_aucs),
-        "roc_auc_mean": round(float(np.mean(cv_aucs)), 4) if cv_aucs else round(roc_auc, 4),
-        "roc_auc_std": round(float(np.std(cv_aucs)), 4) if cv_aucs else 0.0,
-        "f1_mean": round(float(np.mean(cv_f1s)), 4) if cv_f1s else round(f1, 4),
-        "f1_std": round(float(np.std(cv_f1s)), 4) if cv_f1s else 0.0,
-        "mae_mean": round(float(np.mean(cv_maes)), 2) if cv_maes else round(mae, 2),
-        "mae_std": round(float(np.std(cv_maes)), 2) if cv_maes else 0.0,
-    }
+    cv_scores = [evaluate(a, b)[0] for a, b in folds]
+    cv_stability = {"folds": len(cv_scores)}
+    for metric, name, digits in (("roc_auc", "roc_auc", 4), ("f1_score", "f1", 4), ("mae_hours", "mae", 2)):
+        values = [fold[metric] for fold in cv_scores] or [scores[metric]]
+        cv_stability[name + "_mean"] = round(float(np.mean(values)), digits)
+        cv_stability[name + "_std"] = round(float(np.std(values)), digits)
 
     # Segmented calibration breakdowns (supplier & department) on held-out test set
     eval_df = X_test.copy()
@@ -215,36 +216,43 @@ def train_models(dataset_id: int, df: pd.DataFrame, sla_threshold_hours: float =
     department_breakdown = _segment_breakdown("department")
 
     # Training distribution baseline for drift monitoring
-    sup_counts = prefix_df["supplier"].value_counts(normalize=True).to_dict()
+    training_rows = X.loc[~mask]
+    sup_counts = training_rows["supplier"].value_counts(normalize=True).to_dict()
     training_baseline = {
-        "mean_po_amount": float(prefix_df["po_amount"].mean()),
-        "std_po_amount": max(1.0, float(prefix_df["po_amount"].std() or 1.0)),
-        "rework_prefix_rate": float((prefix_df["rework_count"] > 0).mean()),
-        "mean_elapsed_hours": float(prefix_df["elapsed_hours"].mean()),
+        "mean_po_amount": float(training_rows["po_amount"].mean()),
+        "std_po_amount": max(1.0, float(training_rows["po_amount"].std() or 1.0)),
+        "rework_prefix_rate": float((training_rows["rework_count"] > 0).mean()),
+        "mean_elapsed_hours": float(training_rows["elapsed_hours"].mean()),
         "supplier_shares": {str(k): float(v) for k, v in sup_counts.items()},
-        "trained_prefix_count": int(len(prefix_df)),
+        "trained_prefix_count": int(len(training_rows)),
     }
 
     artifact = {
+        "metrics": {**rounded(scores), "trained_at": datetime.now(timezone.utc).isoformat()},
         "prep": prep,
         "reg_model": reg_model,
         "cls_model": cls_model,
         "sla_threshold_hours": sla_threshold_hours,
         "feature_importances": fi_list,
+        "validation": validation,
         "cv_stability": cv_stability,
         "supplier_breakdown": supplier_breakdown,
         "department_breakdown": department_breakdown,
         "training_baseline": training_baseline,
     }
-    joblib.dump(artifact, _model_artifact_path(dataset_id))
+    # Requests for predictions and diagnostics can arrive concurrently.
+    with NamedTemporaryFile(dir=MODEL_DIR, delete=False) as temp:
+        pending = Path(temp.name)
+    try:
+        joblib.dump(artifact, pending)
+        pending.replace(_model_artifact_path(dataset_id))
+    finally:
+        pending.unlink(missing_ok=True)
 
     return {
-        "mae_hours": round(mae, 2),
-        "rmse_hours": round(rmse, 2),
-        "r2_score": round(r2, 4),
-        "roc_auc": round(roc_auc, 4),
-        "f1_score": round(f1, 4),
+        **rounded(scores),
         "feature_importances": fi_list,
+        "validation": validation,
         "cv_stability": cv_stability,
         "supplier_breakdown": supplier_breakdown,
         "department_breakdown": department_breakdown,
@@ -256,7 +264,7 @@ def get_model_diagnostics(dataset_id: int, df: pd.DataFrame, sla_threshold_hours
     if not path.exists():
         train_models(dataset_id, df, sla_threshold_hours=sla_threshold_hours)
     artifact = joblib.load(path)
-    if "cv_stability" not in artifact or "training_baseline" not in artifact:
+    if "metrics" not in artifact or artifact["sla_threshold_hours"] != sla_threshold_hours:
         train_models(dataset_id, df, sla_threshold_hours=sla_threshold_hours)
         artifact = joblib.load(path)
 
@@ -296,6 +304,7 @@ def get_model_diagnostics(dataset_id: int, df: pd.DataFrame, sla_threshold_hours
         }
 
     return {
+        "validation": artifact["validation"],
         "cv_stability": artifact["cv_stability"],
         "supplier_breakdown": artifact["supplier_breakdown"],
         "department_breakdown": artifact["department_breakdown"],

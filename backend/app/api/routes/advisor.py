@@ -5,8 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.entities import Dataset, ModelRun, SimulationRun
+from app.models.entities import Dataset, SimulationRun
 from app.schemas.contracts import AdvisorRequest
+from app.services.ml_predictor import get_model_metrics, model_is_current
 from app.services.ingestion import get_dataset_dataframe
 from app.services.llm_advisor import generate_executive_brief
 from app.services.process_mining import compute_overview, discover_process_map
@@ -58,12 +59,7 @@ def export_report(dataset_id: int, db: Session = Depends(get_db)):
     overview = compute_overview(df, sla_threshold_hours=ds.sla_threshold_hours)
     pm = discover_process_map(df)
 
-    latest_model = (
-        db.query(ModelRun)
-        .filter(ModelRun.dataset_id == dataset_id)
-        .order_by(ModelRun.trained_at.desc())
-        .first()
-    )
+    latest_model = get_model_metrics(dataset_id) if model_is_current(dataset_id, ds.sla_threshold_hours) else None
     sims = (
         db.query(SimulationRun)
         .filter(SimulationRun.dataset_id == dataset_id)
@@ -84,11 +80,11 @@ def export_report(dataset_id: int, db: Session = Depends(get_db)):
         "rework_loops": pm["rework_loops"],
         "ml_metrics": (
             {
-                "mae_hours": latest_model.mae_hours,
-                "rmse_hours": latest_model.rmse_hours,
-                "r2_score": latest_model.r2_score,
-                "roc_auc": latest_model.roc_auc,
-                "f1_score": latest_model.f1_score,
+                "mae_hours": latest_model["mae_hours"],
+                "rmse_hours": latest_model["rmse_hours"],
+                "r2_score": latest_model["r2_score"],
+                "roc_auc": latest_model["roc_auc"],
+                "f1_score": latest_model["f1_score"],
             }
             if latest_model
             else None
