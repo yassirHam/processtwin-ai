@@ -7,6 +7,7 @@ from app.core.database import get_db
 from app.models.entities import Dataset
 from app.services.ingestion import get_dataset_dataframe
 from app.services.process_mining import (
+    compute_conformance_and_suppliers,
     compute_overview,
     compute_variants_and_resources,
     discover_process_map,
@@ -41,3 +42,10 @@ def get_variants(dataset_id: int, db: Session = Depends(get_db)):
     ds = _get_dataset_or_404(db, dataset_id)
     df = get_dataset_dataframe(db, dataset_id)
     return compute_variants_and_resources(df, sla_threshold_hours=ds.sla_threshold_hours)
+
+
+@router.get("/conformance")
+def get_conformance(dataset_id: int, db: Session = Depends(get_db)):
+    ds = _get_dataset_or_404(db, dataset_id)
+    df = get_dataset_dataframe(db, dataset_id)
+    return compute_conformance_and_suppliers(df, sla_threshold_hours=ds.sla_threshold_hours)

@@ -1,29 +1,240 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowUpRight, Download, ShieldAlert, Sparkles } from "lucide-react";
+import { ArrowUpRight, Copy, Download, FileText, ShieldAlert, Sparkles } from "lucide-react";
 import { AdvisorResponse, api } from "../api/client";
 import { useDataset } from "../context/DatasetContext";
+
+const renderInlineMarkdown = (text: string): React.ReactNode[] => {
+  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return tokens.map((tok, i) => {
+    if (tok.startsWith("**") && tok.endsWith("**")) {
+      return (
+        <strong key={i} style={{ fontWeight: 600, color: "var(--ink)" }}>
+          {tok.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (tok.startsWith("`") && tok.endsWith("`")) {
+      return (
+        <code
+          key={i}
+          className="mono"
+          style={{
+            fontSize: "0.88em",
+            background: "var(--bg-well)",
+            border: "1px solid var(--border)",
+            borderRadius: 4,
+            padding: "1px 5px",
+            color: "var(--accent)",
+          }}
+        >
+          {tok.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={i}>{tok}</React.Fragment>;
+  });
+};
+
+const MarkdownDocument: React.FC<{ content: string }> = ({ content }) => {
+  const lines = content.split(/\r?\n/);
+  const blocks: React.ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    if (!line) {
+      i += 1;
+      continue;
+    }
+
+    if (line.startsWith("# ")) {
+      blocks.push(
+        <h2
+          key={i}
+          style={{
+            fontFamily: "var(--font-display)",
+            fontSize: 20,
+            fontWeight: 700,
+            letterSpacing: "-0.02em",
+            color: "var(--ink)",
+            margin: "0 0 8px",
+            paddingBottom: 10,
+            borderBottom: "1px solid var(--border)",
+          }}
+        >
+          {renderInlineMarkdown(line.slice(2))}
+        </h2>
+      );
+      i += 1;
+      continue;
+    }
+
+    if (line.startsWith("## ")) {
+      blocks.push(
+        <h3
+          key={i}
+          style={{
+            fontFamily: "var(--font-display)",
+            fontSize: 15.5,
+            fontWeight: 700,
+            color: "var(--ink)",
+            margin: "18px 0 6px",
+          }}
+        >
+          {renderInlineMarkdown(line.slice(3))}
+        </h3>
+      );
+      i += 1;
+      continue;
+    }
+
+    if (line.startsWith("### ")) {
+      blocks.push(
+        <h4
+          key={i}
+          style={{
+            fontFamily: "var(--font-display)",
+            fontSize: 13.5,
+            fontWeight: 600,
+            color: "var(--ink)",
+            margin: "12px 0 4px",
+          }}
+        >
+          {renderInlineMarkdown(line.slice(4))}
+        </h4>
+      );
+      i += 1;
+      continue;
+    }
+
+    // Markdown table
+    if (line.startsWith("|") && i + 1 < lines.length && lines[i + 1].trim().startsWith("|")) {
+      const tableLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        tableLines.push(lines[i].trim());
+        i += 1;
+      }
+      const parseRow = (r: string) =>
+        r
+          .replace(/^\||\|$/g, "")
+          .split("|")
+          .map((c) => c.trim());
+      const headers = parseRow(tableLines[0]);
+      const rows = tableLines.slice(2).map(parseRow);
+      blocks.push(
+        <div key={`tbl-${i}`} className="table-wrap" style={{ margin: "10px 0 14px", border: "1px solid var(--border)", borderRadius: 6 }}>
+          <table className="table">
+            <thead>
+              <tr>
+                {headers.map((h, idx) => (
+                  <th key={idx}>{renderInlineMarkdown(h)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx}>
+                  {row.map((cell, cIdx) => (
+                    <td key={cIdx} style={{ fontSize: 13 }}>
+                      {renderInlineMarkdown(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
+
+    // Bullet list
+    if (line.startsWith("- ") || line.startsWith("* ")) {
+      const items: string[] = [];
+      while (i < lines.length && (lines[i].trim().startsWith("- ") || lines[i].trim().startsWith("* "))) {
+        items.push(lines[i].trim().slice(2));
+        i += 1;
+      }
+      blocks.push(
+        <ul
+          key={`ul-${i}`}
+          style={{
+            margin: "4px 0 10px",
+            paddingLeft: 20,
+            display: "grid",
+            gap: 6,
+            color: "var(--ink-2)",
+            fontSize: 13.5,
+            lineHeight: 1.6,
+          }}
+        >
+          {items.map((item, idx) => (
+            <li key={idx}>{renderInlineMarkdown(item)}</li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    blocks.push(
+      <p key={i} style={{ margin: "4px 0 10px", fontSize: 14, lineHeight: 1.68, color: "var(--ink-2)", maxWidth: "78ch" }}>
+        {renderInlineMarkdown(line)}
+      </p>
+    );
+    i += 1;
+  }
+
+  return <div style={{ display: "flex", flexDirection: "column" }}>{blocks}</div>;
+};
 
 export const AdvisorPage: React.FC = () => {
   const { activeDataset, setPendingSimPreset } = useDataset();
   const [brief, setBrief] = useState<AdvisorResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [viewMode, setViewMode] = useState<"rendered" | "raw">("rendered");
+  const [panel, setPanel] = useState("Recommendations");
+  const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
   const navigate = useNavigate();
 
   const loadBrief = async () => {
     if (!activeDataset) return;
     setLoading(true);
+    setFailed(false);
     try {
       const res = await api.generateAdvisor(activeDataset.id);
       setBrief(res);
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadBrief();
+    setBrief(null);
+    const timer = window.setTimeout(loadBrief, 0);
+    return () => window.clearTimeout(timer);
   }, [activeDataset]);
+
+  const handleExportMarkdown = () => {
+    if (!activeDataset || !brief?.markdown_report) return;
+    const blob = new Blob([brief.markdown_report], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `processtwin-brief-dataset-${activeDataset.id}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyMarkdown = async () => {
+    if (!brief?.markdown_report) return;
+    await navigator.clipboard.writeText(brief.markdown_report);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
 
   const handleExport = async () => {
     if (!activeDataset) return;
@@ -40,7 +251,7 @@ export const AdvisorPage: React.FC = () => {
   if (!activeDataset) {
     return (
       <div className="empty-sheet">
-        <h1 className="page-title" style={{ marginBottom: 8 }}>AI optimization advisor</h1>
+        <h1 className="page-title" style={{ marginBottom: 8 }}>AI advisor</h1>
         <p className="page-desc">Load a dataset to generate a grounded operational diagnosis and action plan.</p>
       </div>
     );
@@ -50,15 +261,19 @@ export const AdvisorPage: React.FC = () => {
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">AI optimization advisor</h1>
+          <h1 className="page-title">AI advisor</h1>
           <p className="page-desc">
-            Executive diagnosis grounded in event-log telemetry with 1-click Digital Twin simulation
-            presets.
+            Review the main causes of delay and test proposed changes in the digital twin.
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
+          {brief?.markdown_report && (
+            <button className="btn" onClick={handleExportMarkdown}>
+              <FileText size={14} /> Download brief
+            </button>
+          )}
           <button className="btn" onClick={handleExport}>
-            <Download size={14} /> Export analysis bundle
+            <Download size={14} /> Export JSON
           </button>
           <button className="btn btn--primary" onClick={loadBrief} disabled={loading}>
             <Sparkles size={14} /> {loading ? "Generating..." : "Regenerate brief"}
@@ -66,19 +281,75 @@ export const AdvisorPage: React.FC = () => {
         </div>
       </header>
 
+      {failed && <div role="alert" className="api-warning">Couldn’t generate a brief. Use Regenerate brief to retry.</div>}
       {brief ? (
         <>
+          <div className="segmented" role="group" aria-label="Advisor sections" style={{alignSelf:"flex-start"}}>
+            {["Recommendations", "Root causes", "Full brief"].map(name => (
+              <button key={name} className={"segmented__btn"+(panel===name?" is-active":"")} aria-pressed={panel===name} onClick={()=>setPanel(name)}>{name}</button>
+            ))}
+          </div>
+          {panel==="Full brief" &&
           <section className="sheet">
             <div className="sheet__head">
-              <h2 className="sheet-title">Executive summary</h2>
-              <span className="badge badge--accent mono">{brief.provider}</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <h2 className="sheet-title">Executive brief</h2>
+                <span className="badge badge--accent mono">{brief.provider}</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {brief.markdown_report && (
+                  <>
+                    <div className="segmented" role="tablist" aria-label="Brief display format">
+                      <button
+                        className={`segmented__btn ${viewMode === "rendered" ? "is-active" : ""}`}
+                        onClick={() => setViewMode("rendered")}
+                      >
+                        Rendered
+                      </button>
+                      <button
+                        className={`segmented__btn ${viewMode === "raw" ? "is-active" : ""}`}
+                        onClick={() => setViewMode("raw")}
+                      >
+                        Raw .md
+                      </button>
+                    </div>
+                    <button className="btn btn--sm" onClick={handleCopyMarkdown}>
+                      <Copy size={13} /> {copied ? "Copied" : "Copy"}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-            <p style={{ fontSize: 15, lineHeight: 1.68, color: "var(--ink)", maxWidth: "74ch" }}>
-              {brief.executive_summary}
-            </p>
-          </section>
+            {brief.markdown_report ? (
+              viewMode === "rendered" ? (
+                <MarkdownDocument content={brief.markdown_report} />
+              ) : (
+                <pre
+                  className="mono"
+                  style={{
+                    margin: 0,
+                    padding: 16,
+                    borderRadius: 6,
+                    background: "var(--bg-well)",
+                    border: "1px solid var(--border)",
+                    fontSize: 12.5,
+                    lineHeight: 1.6,
+                    overflowX: "auto",
+                    whiteSpace: "pre-wrap",
+                    color: "var(--ink)",
+                  }}
+                >
+                  {brief.markdown_report}
+                </pre>
+              )
+            ) : (
+              <p style={{ fontSize: 15, lineHeight: 1.68, color: "var(--ink)", maxWidth: "74ch" }}>
+                {brief.executive_summary}
+              </p>
+            )}
+          </section>}
 
-          <section className="sheet">
+          {panel==="Root causes" && <section className="sheet">
             <div className="sheet__head">
               <h2 className="sheet-title">Ranked root causes</h2>
             </div>
@@ -111,13 +382,13 @@ export const AdvisorPage: React.FC = () => {
                 </article>
               ))}
             </div>
-          </section>
+          </section>}
 
-          <section className="sheet">
+          {panel==="Recommendations" && <section className="sheet">
             <div className="sheet__head">
               <h2 className="sheet-title">Recommended interventions</h2>
               <span style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
-                Pre-fills &amp; executes in SimPy Digital Twin
+                Select an option to test it in the digital twin
               </span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16 }}>
@@ -160,7 +431,7 @@ export const AdvisorPage: React.FC = () => {
                 </article>
               ))}
             </div>
-          </section>
+          </section>}
 
           <section className="sheet">
             <div className="sheet__head">
@@ -174,7 +445,7 @@ export const AdvisorPage: React.FC = () => {
             </ul>
           </section>
         </>
-      ) : (
+      ) : failed ? null : (
         <div style={{ padding: "40px 0", display: "flex", flexDirection: "column", gap: 10 }}>
           <span style={{ fontSize: 13, color: "var(--ink-2)" }}>Generating executive brief...</span>
           <div className="progress-line" />

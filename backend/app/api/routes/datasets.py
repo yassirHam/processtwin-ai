@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.entities import Dataset
 from app.schemas.contracts import DatasetSummary
-from app.services.ingestion import ingest_csv_bytes, load_sample_dataset
+from app.services.ingestion import ingest_uploaded_bytes, load_sample_dataset
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
@@ -36,7 +36,7 @@ async def upload_dataset(
     content = await file.read()
     try:
         mapping = json.loads(column_mapping) if column_mapping else {}
-        return ingest_csv_bytes(
+        return ingest_uploaded_bytes(
             db,
             content=content,
             name=name,

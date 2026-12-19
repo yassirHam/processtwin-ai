@@ -23,6 +23,11 @@ export const DatasetsPage: React.FC = () => {
       setMapping({});
       return;
     }
+    if (selected.name.toLowerCase().endsWith(".xes") || selected.name.toLowerCase().endsWith(".xml")) {
+      setCsvHeaders([]);
+      setMapping({});
+      return;
+    }
     const firstChunk = await selected.slice(0, 4096).text();
     const headerLine = firstChunk.split(/\r?\n/)[0] || "";
     const cols = headerLine
@@ -70,8 +75,8 @@ export const DatasetsPage: React.FC = () => {
         <div>
           <h1 className="page-title">Data ingestion</h1>
           <p className="page-desc">
-            Upload CSV event logs with interactive column mapping or load the 1,500-case
-            Purchase-to-Pay benchmark dataset.
+            Upload CSV or IEEE XES event logs with interactive column mapping, or load the
+            1,500-case Purchase-to-Pay benchmark dataset.
           </p>
         </div>
         <button className="btn btn--primary" onClick={loadSampleLog} disabled={loadingSample}>
@@ -82,8 +87,8 @@ export const DatasetsPage: React.FC = () => {
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.35fr) minmax(280px, 1fr)", gap: 20, alignItems: "start" }}>
         <form className="sheet" onSubmit={handleUpload} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div className="sheet__head" style={{ marginBottom: 4 }}>
-            <h2 className="sheet-title">Upload CSV event log</h2>
-            <span className="badge badge--accent">Auto column mapper</span>
+            <h2 className="sheet-title">Upload CSV or IEEE XES event log</h2>
+            <span className="badge badge--accent">CSV + XES 2.0</span>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 12 }}>
@@ -105,10 +110,10 @@ export const DatasetsPage: React.FC = () => {
           </div>
 
           <label style={{ display: "grid", gap: 5 }}>
-            <span style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-2)" }}>CSV file</span>
+            <span style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-2)" }}>Event log file (.csv or .xes)</span>
             <input
               type="file"
-              accept=".csv"
+              accept=".csv,.xes,.xml"
               className="control"
               style={{ paddingTop: 6 }}
               onChange={(e) => onFileSelect(e.target.files?.[0] ?? null)}

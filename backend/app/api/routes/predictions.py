@@ -8,7 +8,12 @@ from app.core.database import get_db
 from app.models.entities import Dataset, ModelRun
 from app.schemas.contracts import PredictCaseRequest
 from app.services.ingestion import get_dataset_dataframe
-from app.services.ml_predictor import predict_active_cases, predict_single_case, train_models
+from app.services.ml_predictor import (
+    get_model_diagnostics,
+    predict_active_cases,
+    predict_single_case,
+    train_models,
+)
 
 router = APIRouter(prefix="/api/datasets/{dataset_id}/ml", tags=["predictions"])
 
@@ -67,6 +72,7 @@ def get_predictions(dataset_id: int, limit: int = 40, db: Session = Depends(get_
         db.refresh(latest_run)
 
     cases = predict_active_cases(dataset_id, df, limit=limit)
+    diagnostics = get_model_diagnostics(dataset_id, df, sla_threshold_hours=ds.sla_threshold_hours)
     return {
         "metrics": {
             "mae_hours": latest_run.mae_hours,
@@ -78,7 +84,15 @@ def get_predictions(dataset_id: int, limit: int = 40, db: Session = Depends(get_
         },
         "feature_importances": json.loads(latest_run.feature_importances_json),
         "cases": cases,
+        "diagnostics": diagnostics,
     }
+
+
+@router.get("/diagnostics")
+def get_diagnostics(dataset_id: int, db: Session = Depends(get_db)):
+    ds = _get_dataset_or_404(db, dataset_id)
+    df = get_dataset_dataframe(db, dataset_id)
+    return get_model_diagnostics(dataset_id, df, sla_threshold_hours=ds.sla_threshold_hours)
 
 
 @router.post("/predict-case")

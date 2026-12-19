@@ -220,15 +220,32 @@ def run_digital_twin_simulation(
     cal = calibrate_from_log(df, sla_threshold_hours)
     num_cases = int(scenario.get("num_cases", 400))
 
+    num_replications = 5
     baseline_reps = [
-        _run_single_replication(cal, {"num_cases": num_cases}, seed=100 + i) for i in range(3)
+        _run_single_replication(cal, {"num_cases": num_cases}, seed=100 + i) for i in range(num_replications)
     ]
     whatif_reps = [
-        _run_single_replication(cal, scenario, seed=100 + i) for i in range(3)
+        _run_single_replication(cal, scenario, seed=100 + i) for i in range(num_replications)
     ]
 
     baseline = _average_replications(baseline_reps)
     whatif = _average_replications(whatif_reps)
+
+    sim_cycles = [r["avg_cycle_hrs"] for r in whatif_reps]
+    sim_slas = [r["sla_compliance_pct"] for r in whatif_reps]
+    base_cycles = [r["avg_cycle_hrs"] for r in baseline_reps]
+    monte_carlo = {
+        "replications": num_replications,
+        "baseline_cycle_min_hrs": round(float(np.min(base_cycles)), 2),
+        "baseline_cycle_max_hrs": round(float(np.max(base_cycles)), 2),
+        "cycle_time_min_hrs": round(float(np.min(sim_cycles)), 2),
+        "cycle_time_median_hrs": round(float(np.median(sim_cycles)), 2),
+        "cycle_time_max_hrs": round(float(np.max(sim_cycles)), 2),
+        "cycle_time_std_hrs": round(float(np.std(sim_cycles)), 2),
+        "sla_compliance_min_pct": round(float(np.min(sim_slas)), 2),
+        "sla_compliance_median_pct": round(float(np.median(sim_slas)), 2),
+        "sla_compliance_max_pct": round(float(np.max(sim_slas)), 2),
+    }
 
     hist_avg = cal["historical_avg_cycle_hrs"]
     cal_error = abs(baseline["avg_cycle_hrs"] - hist_avg) / max(1.0, hist_avg)
@@ -282,6 +299,7 @@ def run_digital_twin_simulation(
         },
         "baseline": baseline,
         "simulated": whatif,
+        "monte_carlo": monte_carlo,
         "delta": {
             "cycle_time_pct": cycle_delta_pct,
             "throughput_pct": throughput_delta_pct,

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 44">
+<g fill="none" stroke="white" stroke-width="4.8">
+<path id="a" d="M16 28 16 12a8 8 0 0 1 16 0v8"/>
+<use href="#a" transform="rotate(120 24 24)"/><use href="#a" transform="rotate(240 24 24)"/>
+</g></svg>

@@ -1,0 +1,51 @@
+{
+  "caseId": "PO-2026-0811",
+  "amountMAD": 2113.54,
+  "supplier": "Supplier_F",
+  "events": [
+    {
+      "activity": "Create Purchase Request",
+      "elapsedHours": 0.0
+    },
+    {
+      "activity": "Budget Verification",
+      "elapsedHours": 4.31
+    },
+    {
+      "activity": "Manager Approval",
+      "elapsedHours": 53.87
+    },
+    {
+      "activity": "Vendor Selection",
+      "elapsedHours": 65.14
+    },
+    {
+      "activity": "Issue Purchase Order",
+      "elapsedHours": 67.08
+    },
+    {
+      "activity": "Goods Receipt",
+      "elapsedHours": 256.52
+    },
+    {
+      "activity": "Invoice Verification",
+      "elapsedHours": 262.68
+    },
+    {
+      "activity": "Payment Executed",
+      "elapsedHours": 269.54
+    }
+  ],
+  "approvalWait": 49.56,
+  "deadlineHours": 240,
+  "forecast": {
+    "elapsedHours": 53.87,
+    "totalHours": 293.65,
+    "breachProbability": 0.9122
+  },
+  "actualHours": 269.54,
+  "simulation": {
+    "baseline": 43.16,
+    "combined": 15.83
+  }
+}

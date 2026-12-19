@@ -1,429 +1,224 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Play } from "lucide-react";
-import { api, SimulationResponse } from "../api/client";
+import { Play, ChartNoAxesColumn } from "lucide-react";
+import { api, SimulationResponse, SimulationScenarioInput } from "../api/client";
 import { useDataset } from "../context/DatasetContext";
 
+const scenarios = [
+  { name: "Auto-approve under 5,000 MAD", staff: 2, threshold: 5000, rework: 0, speed: 0, surge: 0 },
+  { name: "Add one manager", staff: 3, threshold: 0, rework: 0, speed: 0, surge: 0 },
+  { name: "Cut invoice rework by 70%", staff: 2, threshold: 0, rework: 70, speed: 35, surge: 0 },
+  { name: "Increase demand by 60%", staff: 2, threshold: 0, rework: 0, speed: 0, surge: 60 },
+];
+const sliders = [
+  { key: "staff", title: "Approval managers", min: 1, max: 6, step: 1, unit: "" },
+  { key: "threshold", title: "Auto-approve below", min: 0, max: 15000, step: 1000, unit: " MAD" },
+  { key: "rework", title: "Reduce invoice rework", min: 0, max: 90, step: 10, unit: "%" },
+  { key: "speed", title: "Speed up invoice checks", min: 0, max: 70, step: 5, unit: "%" },
+  { key: "surge", title: "Increase demand", min: 0, max: 100, step: 10, unit: "%" },
+] as const;
+
+type SavedRun = Pick<SimulationResponse, "scenario_name" | "baseline" | "simulated" | "delta"> &
+  Partial<Pick<SimulationResponse, "calibration" | "monte_carlo">> & { id: number; created_at: string };
+const signed = (n: number) => (n > 0 ? "+" : "") + n.toLocaleString();
+const money = (n: number) => Math.round(n).toLocaleString() + " MAD";
+
+function Comparison({ run }: { run: SavedRun }) {
+  const { simulated, baseline, delta, monte_carlo: range } = run;
+  const data = Object.entries(baseline.wait_by_activity).map(([activity, value]) => ({
+    activity, Baseline: value, Simulated: simulated.wait_by_activity[activity],
+  }));
+  const metrics = [
+    ["Cycle time", (simulated.avg_cycle_hrs / 24).toFixed(1) + " days", signed(delta.cycle_time_pct) + "%", -delta.cycle_time_pct],
+    ["On time", simulated.sla_compliance_pct.toFixed(1) + "%", signed(delta.sla_compliance_pts) + " pts", delta.sla_compliance_pts],
+    ["Cases / month", simulated.throughput_per_month.toLocaleString(), signed(delta.throughput_pct) + "%", delta.throughput_pct],
+  ] as const;
+  return (
+    <section className="sheet" style={{ minWidth: 0 }}>
+      <div className="sheet__head" style={{ flexWrap: "wrap" }}>
+        <h2 className="sheet-title" style={{ overflowWrap: "anywhere" }}>{run.scenario_name}</h2>
+        {run.calibration && <span className="badge badge--teal">Calibration {run.calibration.calibration_accuracy_pct}%</span>}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12, padding: "14px 0 20px", borderBottom: "1px solid var(--border)" }}>
+        {metrics.map(([label, value, change, gain]) => (
+          <div key={label}>
+            <div style={{ color: "var(--ink-2)", fontSize: 13 }}>{label}</div>
+            <div style={{ fontSize: 23, fontWeight: 700, letterSpacing: "-0.035em" }}>{value}</div>
+            <span style={{ fontSize: 12, color: gain < 0 ? "var(--crimson)" : "var(--teal)" }}>{change} vs baseline</span>
+          </div>
+        ))}
+      </div>
+      <h3 className="sheet-title" style={{ margin: "20px 0 10px" }}>Average wait by activity</h3>
+      <div style={{ width: "100%", height: Math.max(225, data.length * 32 + 60) }}>
+        <ResponsiveContainer>
+          <BarChart data={data} layout="vertical" margin={{ left: 0, right: 16, top: 2 }}>
+            <CartesianGrid stroke="var(--border)" strokeDasharray="3 4" horizontal={false} />
+            <XAxis type="number" tick={{ fill: "var(--ink-2)", fontSize: 12 }} axisLine={false} tickLine={false} unit="h" />
+            <YAxis type="category" dataKey="activity" width={143} interval={0} axisLine={false} tickLine={false}
+              tick={{ fill: "var(--ink-2)", fontSize: 12 }} tickFormatter={s => s.length > 23 ? s.slice(0, 21) + "…" : s} />
+            <Tooltip cursor={{ fill: "var(--bg-well)" }} formatter={value => value + " h"} />
+            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+            <Bar dataKey="Baseline" fill="#aebad0" barSize={8} radius={[0, 4, 4, 0]} />
+            <Bar dataKey="Simulated" fill="var(--accent)" barSize={8} radius={[0, 4, 4, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", gap: 12, borderTop: "1px solid var(--border)", marginTop: 18, paddingTop: 16 }}>
+        <div>
+          <div style={{ color: "var(--ink-2)", fontSize: 13 }}>Estimated annual net impact</div>
+          <strong style={{ fontSize: 20, color: delta.net_annual_impact_mad >= 0 ? "var(--teal)" : "var(--crimson)" }}>{money(delta.net_annual_impact_mad)}</strong>
+        </div>
+        <span>{delta.payback_months != null ? delta.payback_months + " months to payback" : "No payback estimate"}</span>
+      </div>
+      {range && (
+        <details style={{ marginTop: 16, color: "var(--ink-2)", fontSize: 13 }}>
+          <summary style={{ cursor: "pointer" }}>Variation across {range.replications} simulation runs</summary>
+          <p style={{ marginTop: 10 }}>Cycle time ranged from {range.cycle_time_min_hrs} to {range.cycle_time_max_hrs} hours. On-time completion ranged from {range.sla_compliance_min_pct}% to {range.sla_compliance_max_pct}%.</p>
+        </details>
+      )}
+    </section>
+  );
+}
+
 export const DigitalTwinPage: React.FC = () => {
-  const { activeDataset, pendingSimPreset, setPendingSimPreset } = useDataset();
+  const { activeDataset } = useDataset();
+  if (!activeDataset) return (
+    <div className="empty-sheet">
+      <h1 className="page-title">Digital twin</h1>
+      <p className="page-desc">Load an event log to simulate changes to your process.</p>
+    </div>
+  );
+  return <Lab key={activeDataset.id} datasetId={activeDataset.id} />;
+};
 
-  const [scenarioName, setScenarioName] = useState("Auto-Approve < 5,000 MAD");
-  const [managerCap, setManagerCap] = useState(2);
-  const [autoApprove, setAutoApprove] = useState(5000);
-  const [reworkReduction, setReworkReduction] = useState(0);
-  const [speedupPct, setSpeedupPct] = useState(0);
-  const [demandSurge, setDemandSurge] = useState(0);
-
+function Lab({ datasetId }: { datasetId: number }) {
+  const { pendingSimPreset, setPendingSimPreset } = useDataset();
+  const [draft, setDraft] = useState(scenarios[0]);
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<SimulationResponse | null>(null);
-  const [history, setHistory] = useState<any[]>([]);
+  const [result, setResult] = useState<SavedRun | null>(null);
+  const [history, setHistory] = useState<SavedRun[]>([]);
+  const [error, setError] = useState("");
+  const previousPreset = useRef<SimulationScenarioInput | null>(null);
+  const presetIndex = scenarios.findIndex(p => sliders.every(({key}) => p[key] === draft[key]));
 
-  const executeSimulation = async (override?: any) => {
-    if (!activeDataset) return;
+  async function executeSimulation(override?: SimulationScenarioInput) {
     setRunning(true);
+    setError("");
     try {
       const payload = override ?? {
-        scenario_name: scenarioName,
-        resource_capacities: { "Manager Approval": managerCap },
-        auto_approve_threshold: autoApprove,
-        rework_reduction_pct: reworkReduction,
-        speedup_activity: speedupPct > 0 ? "Invoice Verification" : null,
-        speedup_pct: speedupPct,
-        demand_surge_pct: demandSurge,
+        scenario_name: draft.name.trim(),
+        resource_capacities: { "Manager Approval": draft.staff },
+        auto_approve_threshold: draft.threshold,
+        rework_reduction_pct: draft.rework,
+        speedup_activity: draft.speed > 0 ? "Invoice Verification" : null,
+        speedup_pct: draft.speed,
+        demand_surge_pct: draft.surge,
         num_cases: 350,
       };
-      const res = await api.runSimulation(activeDataset.id, payload);
-      setResult(res);
-      const sims = await api.listSimulations(activeDataset.id);
-      setHistory(sims);
+      const res = await api.runSimulation(datasetId, payload);
+      const saved = { ...res, id: res.simulation_run_id, created_at: new Date().toISOString() };
+      setResult(saved);
+      setHistory(rows => [saved, ...rows.filter(row => row.id !== saved.id)].slice(0, 20));
+    } catch {
+      setError("Simulation failed. Check your connection and try again.");
     } finally {
       setRunning(false);
     }
-  };
-
-  useEffect(() => {
-    if (!activeDataset) return;
-    if (pendingSimPreset) {
-      setScenarioName(pendingSimPreset.scenario_name || "Advisor Recommendation");
-      setManagerCap(pendingSimPreset.resource_capacities?.["Manager Approval"] ?? 2);
-      setAutoApprove(pendingSimPreset.auto_approve_threshold ?? 0);
-      setReworkReduction(pendingSimPreset.rework_reduction_pct ?? 0);
-      setSpeedupPct(pendingSimPreset.speedup_pct ?? 0);
-      setDemandSurge(pendingSimPreset.demand_surge_pct ?? 0);
-      executeSimulation({ ...pendingSimPreset, num_cases: 350 });
-      setPendingSimPreset(null);
-    } else {
-      api.listSimulations(activeDataset.id).then(setHistory);
-    }
-  }, [activeDataset, pendingSimPreset]);
-
-  if (!activeDataset) {
-    return (
-      <div className="empty-sheet">
-        <h1 className="page-title" style={{ marginBottom: 8 }}>Digital Twin lab</h1>
-        <p className="page-desc">
-          Load a dataset to calibrate a SimPy discrete-event simulation from historical event logs.
-        </p>
-      </div>
-    );
   }
 
-  const waitChartData = result
-    ? Object.keys(result.baseline.wait_by_activity).map((act) => ({
-        activity: act
-          .replace("Create Purchase Request", "Create PR")
-          .replace("Budget Verification", "Budget")
-          .replace("Manager Approval", "Approval")
-          .replace("Vendor Selection", "Vendor")
-          .replace("Issue Purchase Order", "Issue PO")
-          .replace("Goods Receipt", "Goods Rec.")
-          .replace("Invoice Verification", "Invoice")
-          .replace("Payment Executed", "Payment"),
-        Baseline: result.baseline.wait_by_activity[act],
-        Simulated: result.simulated.wait_by_activity[act],
-      }))
-    : [];
+  useEffect(() => {
+    let subscribed = true;
+    api.listSimulations(datasetId).then(rows => {
+      if (subscribed) setHistory(recent => [...recent, ...rows.filter(row => !recent.some(r => r.id === row.id))].slice(0, 20));
+    }).catch(() => { if (subscribed) setError("Could not load saved runs. You can still try a new simulation."); });
+    return () => { subscribed = false; };
+  }, [datasetId]);
+
+  useEffect(() => {
+    if (!pendingSimPreset || previousPreset.current === pendingSimPreset) return;
+    previousPreset.current = pendingSimPreset;
+    setDraft({
+      name: pendingSimPreset.scenario_name || "Advisor recommendation",
+      staff: pendingSimPreset.resource_capacities?.["Manager Approval"] ?? 2,
+      threshold: pendingSimPreset.auto_approve_threshold ?? 0,
+      rework: pendingSimPreset.rework_reduction_pct ?? 0,
+      speed: pendingSimPreset.speedup_pct ?? 0,
+      surge: pendingSimPreset.demand_surge_pct ?? 0,
+    });
+    executeSimulation({ ...pendingSimPreset, num_cases: 350 });
+    setPendingSimPreset(null);
+  }, [pendingSimPreset]);
 
   return (
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Digital Twin simulation lab</h1>
-          <p className="page-desc">
-            SimPy discrete-event simulator calibrated from real inter-arrival, service, and rework
-            distributions.
-          </p>
+          <h1 className="page-title">Digital twin</h1>
+          <p className="page-desc">Compare proposed changes with a baseline simulated from your event log.</p>
         </div>
-        {result && (
-          <span className="badge badge--teal mono">
-            Calibration accuracy: {result.calibration.calibration_accuracy_pct}%
-          </span>
-        )}
       </header>
-
-      <div style={{ display: "grid", gridTemplateColumns: "336px minmax(0, 1fr)", gap: 20, alignItems: "start" }}>
-        <aside className="sheet" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h2 className="sheet-title">Scenario controls</h2>
-            <span className="badge mono">3 reps · 350 cases</span>
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-            <button
-              className="btn btn--sm"
-              onClick={() => {
-                setScenarioName("Auto-Approve < 5k MAD");
-                setManagerCap(2);
-                setAutoApprove(5000);
-                setReworkReduction(0);
-                setSpeedupPct(0);
-                setDemandSurge(0);
-              }}
-            >
-              Auto-approve &lt; 5k
-            </button>
-            <button
-              className="btn btn--sm"
-              onClick={() => {
-                setScenarioName("Add 1 Manager");
-                setManagerCap(3);
-                setAutoApprove(0);
-                setReworkReduction(0);
-                setSpeedupPct(0);
-                setDemandSurge(0);
-              }}
-            >
-              +1 Manager
-            </button>
-            <button
-              className="btn btn--sm"
-              onClick={() => {
-                setScenarioName("3-Way Invoice Match");
-                setManagerCap(2);
-                setAutoApprove(0);
-                setReworkReduction(70);
-                setSpeedupPct(35);
-                setDemandSurge(0);
-              }}
-            >
-              Cut rework 70%
-            </button>
-            <button
-              className="btn btn--sm"
-              onClick={() => {
-                setScenarioName("Peak Surge +60%");
-                setManagerCap(2);
-                setAutoApprove(0);
-                setReworkReduction(0);
-                setSpeedupPct(0);
-                setDemandSurge(60);
-              }}
-            >
-              Surge +60%
-            </button>
-          </div>
-
-          <label style={{ display: "grid", gap: 5 }}>
-            <span style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-2)" }}>Scenario name</span>
-            <input
-              className="control"
-              value={scenarioName}
-              onChange={(e) => setScenarioName(e.target.value)}
-            />
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(280px, 29%) minmax(0, 1fr)", gap: 20, alignItems: "start" }}>
+        <aside className="sheet" style={{ display: "grid", gap: 18, minWidth: 0 }}>
+          <h2 className="sheet-title">Scenario settings</h2>
+          <label style={{ display: "grid", gap: 6 }}>
+            Preset
+            <select className="control" value={presetIndex} style={{ width: "100%", minWidth: 0 }}
+              onChange={e => setDraft(scenarios[Number(e.target.value)])}>
+              {presetIndex < 0 && <option value={-1} disabled>Custom scenario</option>}
+              {scenarios.map((scenario, i) => <option key={scenario.name} value={i}>{scenario.name}</option>)}
+            </select>
           </label>
-
-          <div style={{ borderTop: "1px solid var(--border)", paddingTop: 14, display: "flex", flexDirection: "column", gap: 14 }}>
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
-                <span style={{ color: "var(--ink-2)" }}>Manager Approval staff</span>
-                <span className="mono" style={{ fontWeight: 600, color: "var(--accent)" }}>
-                  {managerCap} managers
-                </span>
-              </div>
-              <input
-                type="range"
-                className="slider"
-                min={1}
-                max={6}
-                value={managerCap}
-                onChange={(e) => setManagerCap(Number(e.target.value))}
-              />
-            </div>
-
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
-                <span style={{ color: "var(--ink-2)" }}>Auto-approve POs under</span>
-                <span className="mono" style={{ fontWeight: 600, color: "var(--accent)" }}>
-                  {autoApprove.toLocaleString()} MAD
-                </span>
-              </div>
-              <input
-                type="range"
-                className="slider"
-                min={0}
-                max={15000}
-                step={1000}
-                value={autoApprove}
-                onChange={(e) => setAutoApprove(Number(e.target.value))}
-              />
-            </div>
-
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
-                <span style={{ color: "var(--ink-2)" }}>Invoice rework reduction</span>
-                <span className="mono" style={{ fontWeight: 600, color: "var(--accent)" }}>
-                  {reworkReduction}%
-                </span>
-              </div>
-              <input
-                type="range"
-                className="slider"
-                min={0}
-                max={90}
-                step={10}
-                value={reworkReduction}
-                onChange={(e) => setReworkReduction(Number(e.target.value))}
-              />
-            </div>
-
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
-                <span style={{ color: "var(--ink-2)" }}>Invoice RPA speedup</span>
-                <span className="mono" style={{ fontWeight: 600, color: "var(--accent)" }}>
-                  {speedupPct}%
-                </span>
-              </div>
-              <input
-                type="range"
-                className="slider"
-                min={0}
-                max={70}
-                step={5}
-                value={speedupPct}
-                onChange={(e) => setSpeedupPct(Number(e.target.value))}
-              />
-            </div>
-
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
-                <span style={{ color: "var(--ink-2)" }}>Demand surge stress test</span>
-                <span className="mono" style={{ fontWeight: 600, color: demandSurge > 0 ? "var(--amber)" : "var(--ink-3)" }}>
-                  +{demandSurge}%
-                </span>
-              </div>
-              <input
-                type="range"
-                className="slider"
-                min={0}
-                max={100}
-                step={10}
-                value={demandSurge}
-                onChange={(e) => setDemandSurge(Number(e.target.value))}
-              />
-            </div>
-          </div>
-
-          <button className="btn btn--primary" style={{ width: "100%", height: 40 }} onClick={() => executeSimulation()} disabled={running}>
-            <Play size={14} /> {running ? "Simulating..." : "Run simulation"}
+          <label style={{ display: "grid", gap: 6 }}>
+            Scenario name
+            <input className="control" value={draft.name} onChange={e=>setDraft({...draft, name:e.target.value})} />
+          </label>
+          {sliders.map(({ key, title, unit, ...limits }) => (
+            <label key={key} style={{ display: "grid", gap: 8 }}>
+              <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13 }}>
+                {title} <strong style={{ color: "var(--accent)", whiteSpace: "nowrap" }}>{draft[key].toLocaleString()}{unit}</strong>
+              </span>
+              <input type="range" className="slider" {...limits} value={draft[key]}
+                onChange={e=>setDraft({...draft,[key]:Number(e.target.value)})} />
+            </label>
+          ))}
+          <button className="btn btn--primary" style={{ width: "100%", height: 42 }} onClick={()=>executeSimulation()} disabled={running || !draft.name.trim()}>
+            <Play size={15} /> {running ? "Simulating…" : "Run simulation"}
           </button>
+          <small style={{ color: "var(--ink-2)", textAlign: "center" }}>5 runs of 350 cases each</small>
         </aside>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          {result ? (
-            <>
-              <section className="kpi-strip kpi-strip--4">
-                <div className="kpi-item">
-                  <div className="kpi-item__label">Simulated cycle</div>
-                  <div className="kpi-item__value">{(result.simulated.avg_cycle_hrs / 24).toFixed(1)}d</div>
-                  <div
-                    className="kpi-item__sub"
-                    style={{
-                      color: result.delta.cycle_time_pct <= 0 ? "var(--teal)" : "var(--crimson)",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {result.delta.cycle_time_pct > 0 ? "+" : ""}
-                    {result.delta.cycle_time_pct}% vs {(result.baseline.avg_cycle_hrs / 24).toFixed(1)}d
-                  </div>
-                </div>
-
-                <div className="kpi-item">
-                  <div className="kpi-item__label">SLA compliance</div>
-                  <div className="kpi-item__value">{result.simulated.sla_compliance_pct.toFixed(1)}%</div>
-                  <div
-                    className="kpi-item__sub"
-                    style={{
-                      color: result.delta.sla_compliance_pts >= 0 ? "var(--teal)" : "var(--crimson)",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {result.delta.sla_compliance_pts >= 0 ? "+" : ""}
-                    {result.delta.sla_compliance_pts} pts
-                  </div>
-                </div>
-
-                <div className="kpi-item">
-                  <div className="kpi-item__label">Throughput / mo</div>
-                  <div className="kpi-item__value">{result.simulated.throughput_per_month}</div>
-                  <div className="kpi-item__sub">
-                    {result.delta.throughput_pct >= 0 ? "+" : ""}
-                    {result.delta.throughput_pct}% cases/mo
-                  </div>
-                </div>
-
-                <div className="kpi-item">
-                  <div className="kpi-item__label">Est. net annual ROI</div>
-                  <div
-                    className="kpi-item__value"
-                    style={{
-                      color: result.delta.net_annual_impact_mad >= 0 ? "var(--teal)" : "var(--crimson)",
-                    }}
-                  >
-                    {(result.delta.net_annual_impact_mad / 1000).toFixed(0)}k
-                  </div>
-                  <div className="kpi-item__sub">
-                    MAD · Payback {result.delta.payback_months}m
-                  </div>
-                </div>
-              </section>
-
-              <section className="sheet">
-                <div className="sheet__head">
-                  <div>
-                    <h2 className="sheet-title">Waiting time per activity (Before vs. After)</h2>
-                    <div style={{ fontSize: 12.5, color: "var(--ink-3)", marginTop: 2 }}>
-                      Mean queue + handling wait in hours across 3 SimPy replications
-                    </div>
-                  </div>
-                </div>
-                <div style={{ width: "100%", height: 270 }}>
-                  <ResponsiveContainer>
-                    <BarChart data={waitChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                      <CartesianGrid stroke="#ECEAE3" strokeDasharray="3 3" vertical={false} />
-                      <XAxis
-                        dataKey="activity"
-                        stroke="#7A7870"
-                        tick={{ fill: "#52514C", fontSize: 11.5, fontFamily: "JetBrains Mono" }}
-                      />
-                      <YAxis
-                        stroke="#7A7870"
-                        tick={{ fill: "#7A7870", fontSize: 11.5, fontFamily: "JetBrains Mono" }}
-                        unit="h"
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          background: "#FFFFFF",
-                          border: "1px solid #CCC9BE",
-                          borderRadius: 6,
-                          fontFamily: "JetBrains Mono",
-                          fontSize: 12,
-                        }}
-                      />
-                      <Legend wrapperStyle={{ fontSize: 12 }} />
-                      <Bar dataKey="Baseline" fill="#94A3B8" radius={[3, 3, 0, 0]} />
-                      <Bar dataKey="Simulated" fill="#1D4ED8" radius={[3, 3, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </section>
-            </>
+        <div style={{ display: "grid", gap: 20, minWidth: 0, gridTemplateColumns:"minmax(0,1fr)" }} aria-busy={running}>
+          {error && <p role="alert" className="sheet">{error}</p>}
+          {result || history.length ? (
+            <Comparison run={result ?? history[0]} />
           ) : (
-            <section className="sheet" style={{ padding: "40px 28px" }}>
-              <h2 className="sheet-title" style={{ fontSize: 18, marginBottom: 6 }}>Ready to simulate</h2>
-              <p style={{ color: "var(--ink-2)", maxWidth: "56ch" }}>
-                Choose a scenario preset or tune capacity, auto-approval, and rework levers on the
-                left panel, then click <strong>Run simulation</strong> to compare against the
-                calibrated historical baseline.
-              </p>
+            <section className="sheet" style={{ textAlign: "center", padding: "72px 26px" }}>
+              <ChartNoAxesColumn size={34} color="var(--accent)" />
+              <h2 className="sheet-title" style={{ fontSize: 19, margin: "14px 0 6px" }}>{running ? "Simulating your scenario…" : "Ready to compare"}</h2>
+              <p style={{ color: "var(--ink-2)", maxWidth: "48ch", margin: "auto" }}>Choose a preset or adjust the settings, then run a simulation to compare waiting times, on-time completion and annual impact.</p>
             </section>
           )}
-
           {history.length > 0 && (
-            <section className="sheet" style={{ padding: 0, overflow: "hidden" }}>
-              <div className="sheet__head" style={{ padding: "18px 22px 0", marginBottom: 14 }}>
-                <h2 className="sheet-title">Saved scenario runs</h2>
-                <span className="badge mono">{history.length} recorded</span>
-              </div>
-              <div className="table-wrap">
+            <details className="sheet">
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>Saved runs ({history.length})</summary>
+              <div className="table-wrap" style={{ marginTop: 16 }}>
                 <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Scenario</th>
-                      <th>Cycle delta</th>
-                      <th>SLA shift</th>
-                      <th>Net annual ROI</th>
-                    </tr>
-                  </thead>
+                  <thead><tr><th>Scenario</th><th>Cycle</th><th>On time</th><th>Annual impact</th></tr></thead>
                   <tbody>
-                    {history.slice(0, 8).map((h) => (
+                    {history.map(h => (
                       <tr key={h.id}>
-                        <td style={{ fontWeight: 500 }}>{h.scenario_name}</td>
-                        <td
-                          className="mono"
-                          style={{
-                            color: h.delta.cycle_time_pct <= 0 ? "var(--teal)" : "var(--crimson)",
-                            fontWeight: 600,
-                          }}
-                        >
-                          {h.delta.cycle_time_pct > 0 ? "+" : ""}
-                          {h.delta.cycle_time_pct}%
-                        </td>
-                        <td className="mono">
-                          {h.delta.sla_compliance_pts >= 0 ? "+" : ""}
-                          {h.delta.sla_compliance_pts} pts
-                        </td>
-                        <td className="mono" style={{ color: "var(--teal)", fontWeight: 600 }}>
-                          {Math.round(h.delta.net_annual_impact_mad).toLocaleString()} MAD
-                        </td>
+                        <td><button className="btn btn--sm" style={{ whiteSpace:"normal", height:"auto", padding: "6px 9px" }} onClick={()=>setResult(h)}>{h.scenario_name}</button></td>
+                        <td>{signed(h.delta.cycle_time_pct)}%</td>
+                        <td>{signed(h.delta.sla_compliance_pts)} pts</td>
+                        <td style={{color:h.delta.net_annual_impact_mad>=0?"var(--teal)":"var(--crimson)"}}>{money(h.delta.net_annual_impact_mad)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </section>
+            </details>
           )}
         </div>
       </div>
     </>
   );
-};
+}

@@ -108,6 +108,67 @@ export interface VariantsResponse {
   }>;
 }
 
+export interface ConformanceResponse {
+  reference_model: string[];
+  overall_fitness_pct: number;
+  conformant_cases: number;
+  non_conformant_cases: number;
+  conformant_rate_pct: number;
+  conformant_avg_cycle_hrs: number;
+  violation_breakdown: Array<{
+    violation: string;
+    case_count: number;
+    share_pct: number;
+    avg_cycle_hrs: number;
+    delta_vs_conformant_hrs: number;
+  }>;
+  supplier_latency: Array<{
+    supplier: string;
+    case_count: number;
+    avg_goods_receipt_hrs: number;
+    median_goods_receipt_hrs: number;
+    p95_goods_receipt_hrs: number;
+    avg_cycle_hrs: number;
+    sla_breach_pct: number;
+    rework_pct: number;
+    is_slow_supplier: boolean;
+  }>;
+}
+
+export interface ModelDiagnostics {
+  cv_stability: {
+    folds: number;
+    roc_auc_mean: number;
+    roc_auc_std: number;
+    f1_mean: number;
+    f1_std: number;
+    mae_mean: number;
+    mae_std: number;
+  };
+  supplier_breakdown: Array<{
+    segment: string;
+    sample_count: number;
+    actual_breach_pct: number;
+    predicted_breach_pct: number;
+    calibration_gap_pts: number;
+    avg_pred_remaining_hrs: number;
+  }>;
+  department_breakdown: Array<{
+    segment: string;
+    sample_count: number;
+    actual_breach_pct: number;
+    predicted_breach_pct: number;
+    calibration_gap_pts: number;
+    avg_pred_remaining_hrs: number;
+  }>;
+  drift: {
+    drift_score: number;
+    status: "stable" | "moderate_drift" | "retrain_recommended";
+    retrain_recommended: boolean;
+    signals: string[];
+  };
+}
+
 export interface PredictionsResponse {
   metrics: {
     mae_hours: number;
@@ -130,6 +191,7 @@ export interface PredictionsResponse {
     risk_tier: "High" | "Medium" | "Low";
     drivers: string[];
   }>;
+  diagnostics?: ModelDiagnostics;
 }
 
 export interface SimulationScenarioInput {
@@ -164,6 +226,18 @@ export interface SimulationResponse {
   };
   baseline: SimulationKpis;
   simulated: SimulationKpis;
+  monte_carlo?: {
+    replications: number;
+    baseline_cycle_min_hrs: number;
+    baseline_cycle_max_hrs: number;
+    cycle_time_min_hrs: number;
+    cycle_time_median_hrs: number;
+    cycle_time_max_hrs: number;
+    cycle_time_std_hrs: number;
+    sla_compliance_min_pct: number;
+    sla_compliance_median_pct: number;
+    sla_compliance_max_pct: number;
+  };
   delta: {
     cycle_time_pct: number;
     throughput_pct: number;
@@ -178,6 +252,7 @@ export interface SimulationResponse {
 export interface AdvisorResponse {
   provider: string;
   executive_summary: string;
+  markdown_report?: string;
   root_causes: Array<{ rank: number; title: string; evidence: string; impact: string }>;
   recommendations: Array<{
     id: string;
@@ -191,14 +266,53 @@ export interface AdvisorResponse {
   risk_notes: string[];
 }
 
+export interface PipelineTaskBlueprint {
+  task_id: string;
+  label: string;
+  layer: "bronze" | "silver" | "gold";
+  description: string;
+  upstream: string[];
+  position: { x: number; y: number };
+}
+
+export interface PipelineStatusResponse {
+  dataset_id: number;
+  storage_backend: string;
+  minio_console_url: string | null;
+  airflow_url: string;
+  dag_blueprint: PipelineTaskBlueprint[];
+  layers: {
+    bronze: Array<{ file: string; bytes: number }>;
+    silver: Array<{ file: string; bytes: number }>;
+    gold: Array<{ file: string; bytes: number }>;
+  };
+}
+
+export interface PipelineRunResponse {
+  dataset_id: number;
+  architecture: string;
+  total_duration_ms: number;
+  execution_order: string[];
+  tasks: Array<{
+    task_id: string;
+    layer: "bronze" | "silver" | "gold";
+    description: string;
+    upstream: string[];
+    status: string;
+    duration_ms: number;
+    output: Record<string, unknown>;
+  }>;
+}
+
 export const api = {
-  listDatasets: () => request<DatasetSummary[]>("/api/datasets"),
+  listDatasets: () => request<DatasetSummary[]>("/api/datasets", { signal: AbortSignal.timeout(15000) }),
   loadSample: () => request<DatasetSummary>("/api/datasets/load-sample", { method: "POST" }),
   uploadDataset: (formData: FormData) =>
     request<DatasetSummary>("/api/datasets/upload", { method: "POST", body: formData }),
-  getOverview: (id: number) => request<OverviewResponse>(`/api/datasets/${id}/overview`),
+  getOverview: (id: number) => request<OverviewResponse>(`/api/datasets/${id}/overview`, { signal: AbortSignal.timeout(30000) }),
   getProcessMap: (id: number) => request<ProcessMapResponse>(`/api/datasets/${id}/process-map`),
   getVariants: (id: number) => request<VariantsResponse>(`/api/datasets/${id}/variants`),
+  getConformance: (id: number) => request<ConformanceResponse>(`/api/datasets/${id}/conformance`),
   trainModels: (id: number) => request<any>(`/api/datasets/${id}/ml/train`, { method: "POST" }),
   getPredictions: (id: number) => request<PredictionsResponse>(`/api/datasets/${id}/ml/predictions`),
   predictCase: (id: number, body: Record<string, unknown>) =>
@@ -218,4 +332,7 @@ export const api = {
       body: JSON.stringify({ simulation_run_id: simulationRunId ?? null }),
     }),
   exportReport: (id: number) => request<any>(`/api/datasets/${id}/export-report`),
+  getPipelineStatus: (id: number) => request<PipelineStatusResponse>(`/api/datasets/${id}/pipeline/status`),
+  runPipeline: (id: number) =>
+    request<PipelineRunResponse>(`/api/datasets/${id}/pipeline/run`, { method: "POST" }),
 };

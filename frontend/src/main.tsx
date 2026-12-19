@@ -11,6 +11,8 @@ import "@fontsource/jetbrains-mono/500.css";
 import "@fontsource/jetbrains-mono/600.css";
 import App from "./App";
 import "./styles/tokens.css";
+import "./styles/workspace.css";
+import "@fontsource/dm-sans/latin-600.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

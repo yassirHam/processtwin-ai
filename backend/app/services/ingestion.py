@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -90,6 +91,55 @@ def ingest_dataframe(
     return dataset
 
 
+def parse_xes_bytes(content: bytes) -> pd.DataFrame:
+    """Parse an IEEE XES 1.0/2.0 XML event log into a flat event-log DataFrame."""
+    root = ET.fromstring(content)
+
+    def _strip_ns(tag: str) -> str:
+        return tag.split("}", 1)[-1] if "}" in tag else tag
+
+    def _extract_attrs(elem: ET.Element) -> dict[str, Any]:
+        attrs: dict[str, Any] = {}
+        for child in elem:
+            t = _strip_ns(child.tag)
+            if t in ("string", "date", "int", "float", "boolean", "id"):
+                k = child.attrib.get("key")
+                v = child.attrib.get("value")
+                if k is not None and v is not None:
+                    attrs[k] = v
+        return attrs
+
+    rows: list[dict[str, Any]] = []
+    trace_idx = 0
+    for child in root:
+        if _strip_ns(child.tag) != "trace":
+            continue
+        trace_idx += 1
+        t_attrs = _extract_attrs(child)
+        case_id = str(t_attrs.get("concept:name") or f"CASE_{trace_idx:04d}")
+        for ev in child:
+            if _strip_ns(ev.tag) != "event":
+                continue
+            e_attrs = _extract_attrs(ev)
+            merged = {**t_attrs, **e_attrs}
+            rows.append(
+                {
+                    "case_id": case_id,
+                    "activity": merged.get("concept:name", "Unknown Activity"),
+                    "timestamp": merged.get("time:timestamp"),
+                    "resource": merged.get("org:resource", "Unknown"),
+                    "cost": merged.get("cost:total", merged.get("cost", 0.0)),
+                    "po_amount": merged.get("po_amount", merged.get("amount", 0.0)),
+                    "department": merged.get("department", merged.get("org:group", "General")),
+                    "supplier": merged.get("supplier", "Unknown"),
+                    "priority": merged.get("priority", "Standard"),
+                }
+            )
+    if not rows:
+        raise ValueError("No <trace>/<event> records found in XES file.")
+    return pd.DataFrame(rows)
+
+
 def ingest_csv_bytes(
     db: Session,
     content: bytes,
@@ -100,6 +150,21 @@ def ingest_csv_bytes(
 ) -> Dataset:
     df = pd.read_csv(io.BytesIO(content))
     return ingest_dataframe(db, df, name, filename, column_mapping, sla_threshold_hours)
+
+
+def ingest_uploaded_bytes(
+    db: Session,
+    content: bytes,
+    name: str,
+    filename: str,
+    column_mapping: dict[str, str] | None = None,
+    sla_threshold_hours: float | None = None,
+) -> Dataset:
+    lower = (filename or "").lower()
+    if lower.endswith(".xes") or lower.endswith(".xml"):
+        df = parse_xes_bytes(content)
+        return ingest_dataframe(db, df, name, filename, column_mapping=None, sla_threshold_hours=sla_threshold_hours)
+    return ingest_csv_bytes(db, content, name, filename, column_mapping, sla_threshold_hours)
 
 
 def load_sample_dataset(db: Session) -> Dataset:

@@ -1,4 +1,4 @@
-# ProcessTwin AI — Execution Progress (~70% Complete)
+# ProcessTwin AI — Execution Progress (100% Engineering Complete)
 
 **Project:** ProcessTwin AI (Équipe 11 — ENSAH Digital Innovation Project)
 **Repository:** `c:\Users\OMEN\Desktop\Innovation`
@@ -6,6 +6,13 @@
 ---
 
 ## Completed Steps (Done & Verified)
+
+### Step 7 — Remaining 30% Engineering, Orchestration & Benchmark Completion
+- **Part 1 (Yassir):** Added IEEE XES 1.0/2.0 XML event-log ingestion (`parse_xes_bytes`, `ingest_uploaded_bytes`) in [ingestion.py](file:///c:/Users/OMEN/Desktop/Innovation/backend/app/services/ingestion.py), Silver automated data-quality gate (`quality_report` JSON artifact mirrored to MinIO) in [dag_pipeline.py](file:///c:/Users/OMEN/Desktop/Innovation/backend/app/services/dag_pipeline.py), live MinIO S3 mirroring, and live Apache Airflow DAG (`processtwin_medallion_p2p`).
+- **Part 2 (Jalal):** Added token-replay formal conformance checking (`96.54%` fitness, violation delta vs. happy path) and per-supplier `Goods Receipt` transit latency decomposition in [process_mining.py](file:///c:/Users/OMEN/Desktop/Innovation/backend/app/services/process_mining.py) and `GET /api/datasets/{id}/conformance`.
+- **Part 3 (Amine):** Added 5-fold stratified cross-validation stability audit (`0.9663 ± 0.0014` ROC-AUC, `33.03 ± 0.17h` MAE), supplier & department calibration breakdowns, and live data-drift monitor in [ml_predictor.py](file:///c:/Users/OMEN/Desktop/Innovation/backend/app/services/ml_predictor.py) and `GET /api/datasets/{id}/ml/diagnostics`.
+- **Part 4 (Amal):** Upgraded SimPy Digital Twin to 5-replication Monte Carlo confidence bounds in [digital_twin.py](file:///c:/Users/OMEN/Desktop/Innovation/backend/app/services/digital_twin.py), added OpenAI API branch alongside Gemini 2.0 Flash + offline fallback in [llm_advisor.py](file:///c:/Users/OMEN/Desktop/Innovation/backend/app/services/llm_advisor.py), expanded automated `pytest` suite (**6/6 passing**), and published [docs/BENCHMARKS.md](file:///c:/Users/OMEN/Desktop/Innovation/docs/BENCHMARKS.md).
+- **Frontend Integration:** Preserved the WebGL 3D landing page at `/` and wired `.xes` upload, conformance + supplier latency tables, 5-fold CV + drift monitor + supplier calibration table, and Monte Carlo confidence intervals across the Daylight Operational Precision workspace (`tsc -b && vite build` passed cleanly).
 
 ### Step 1 — Frontend Skills Audit & Project Scaffolding
 - Inspected [`yassirHam/frontend-skills`](https://github.com/yassirHam/frontend-skills), [`yassirHam/my_portfolio`](https://github.com/yassirHam/my_portfolio), `C:\Users\OMEN\projects\the-third-eye\jury-cleanup\frontend` (`DESIGN_SYSTEM.md`, `unslop_the_design.txt`, `global.css`, `lab.css`), and [`kepano/flexoki`](https://github.com/kepano/flexoki).
@@ -54,3 +61,9 @@
    - Generate `docs/BENCHMARKS.md` with measured tables (Historical vs. Auto-Approve < 5k vs. +1 Manager vs. Combined Scenario, plus XGBoost metrics) for the report and slides.
    - Write the 4-member French ENSAH project report (`docs/rapport-equipe-11.md`) covering problem analysis, user survey, innovation justification, architecture, risk/feasibility matrix, and test results.
    - Prepare the PowerPoint defense deck outline/slides.
+
+## Desktop workspace · 2026-12-19
+
+The collapsible sidebar replaces top navigation. Open workspace now loads the overview directly. Failed dataset and metrics requests offer retry actions. See frontend/DESIGN_NOTES.md for the layout and regression command.
+
+Production build passed. Chrome verified both landing entry points, chart controls, sidebar, empty registry and simulated HTTP 503 recovery. All seven routes fit a 1220 px desktop window. Advisor generation and simulation submission used mocked responses for interaction checks. Live generation and new simulation writes remain unverified in this pass.

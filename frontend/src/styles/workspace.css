@@ -1,0 +1,65 @@
+.shell {
+  --rail-width: 218px;
+  display:grid;
+  grid-template-columns:var(--rail-width) minmax(0,1fr);
+  min-height:100vh;
+  background:var(--bg-canvas);
+}
+.rail {
+  position:sticky; top:0; height:100vh; overflow-y:auto;
+  display:flex;flex-direction:column;
+  padding:0 15px 18px; color:#c1cbe0;
+  background:linear-gradient(160deg,#111a35,#0c1228 80%);
+  scrollbar-width:thin;
+}
+.rail-logo {display:flex;gap:10px;align-items:center;min-height:77px;font-size:20px;letter-spacing:-.06em;color:white;font-weight:700;padding:0 9px}
+.rail-logo img {width:32px}
+.rail-logo sup {font-size:11px;color:#b0bcff;letter-spacing:-.02em}
+.rail-group {margin:24px 0 30px}
+.rail-group h2 {font-size:12px;color:#96a4c2;letter-spacing:.025em;font-weight:500;margin:0 14px 10px}
+.rail-group a,.rail-home {display:flex;align-items:center;gap:13px;min-height:44px;padding:0 14px;margin:3px 0;border-radius:9px;font-weight:500;transition:background .18s,color .18s}
+.rail a:hover:not(.rail-logo) {background:#ffffff0e;color:white}
+.rail-group a.active,.rail-group a.active:hover {background:#4654db;color:white;box-shadow:0 4px 18px #1924884a}
+.rail svg {flex:none}
+.rail nav svg {stroke-width:1.75}
+.rail-art {flex:1;position:relative;min-height:0;overflow:hidden;margin:0 -15px 10px;mask-image:linear-gradient(transparent,#000 35%)}
+.rail-art svg {position:absolute;inset:auto 0 0;width:100%}
+.rail-home {font-size:13px;flex-shrink:0}
+.workbar {
+  display:flex;align-items:center;gap:14px;min-height:72px;
+  background:white;border-bottom:1px solid var(--border);
+  padding:0 clamp(22px,2.5vw,48px);font-size:13px;
+}
+.rail-toggle {display:grid;place-items:center;cursor:pointer;background:none;color:var(--ink-2);border:0;padding:8px;margin-left:-8px;border-radius:6px}
+.rail-toggle:hover {background:var(--bg-well)}
+.crumb {display:flex;gap:12px;align-items:center;color:var(--ink-3);border-left:1px solid var(--border);padding-left:20px}
+.crumb strong {font-weight:600;color:var(--ink)}
+.log-choice {position:relative;margin-left:auto;display:flex;align-items:center;min-width:0}
+.log-choice select {border:1px solid var(--border);background:#fafbfe;height:37px;min-width:0;max-width:330px;border-radius:8px;appearance:none;padding:0 36px;cursor:pointer;text-overflow:ellipsis;font-weight:500}
+.log-choice svg {position:absolute;pointer-events:none;color:var(--ink-2)}
+.log-choice svg:first-child {left:12px;color:var(--accent)}
+.log-choice svg:last-child {right:12px}
+.shell.compact {--rail-width:76px}
+.compact .rail span,.compact .rail h2,.compact .rail-art svg {display:none}
+.compact .rail a {justify-content:center}
+.canvas {padding:clamp(24px,2.2vw,46px) clamp(22px,2.5vw,48px) 46px}
+.canvas__inner {display:flex;flex-direction:column;gap:22px;max-width:1460px;margin:auto}
+.canvas__inner > *, .work-area,.sheet {min-width:0}
+.canvas__inner > [role=status] {padding:24px 0;color:var(--ink-2)}
+.canvas__inner > [role=status] .progress-line {margin-top:14px}
+.empty-sheet {display:grid;gap:18px}
+.api-warning {display:flex;justify-content:space-between;gap:20px;align-items:center;padding:20px 24px;background:#fff8eb;border:1px solid #f3deb5;border-radius:12px;color:#824612}
+.shell .btn {font-weight:600;min-height:36px}
+.shell .btn--primary {box-shadow:0 2px 4px #3b45cd1a}
+.shell .page-title {font-size:clamp(26px,2.1vw,36px);letter-spacing:-.04em}
+.shell .sheet-title {font-size:17px;letter-spacing:-.025em}
+.shell .page-header {align-items:center}
+.shell .page-desc {color:var(--ink-3)}
+@media(max-height:790px){.rail-group {margin:14px 0 22px}}
+@media(max-width:1150px){.shell:not(.compact){--rail-width:190px}.rail {padding-inline:10px}.rail-logo {font-size:18px}.workbar {gap:10px}.crumb{padding-left:10px}.log-choice select{max-width:280px}}
+.tool-content {display:flex;flex-direction:column;gap:22px;min-width:0}
+.tool-content > * {min-width:0}
+.analysis-details {border-top:1px solid var(--border)}
+.analysis-details summary {cursor:pointer;color:var(--ink-2);padding:15px 0 0;font-weight:600}
+.analysis-details[open] summary {margin-bottom:15px}
+.log-choice select {max-width:365px}

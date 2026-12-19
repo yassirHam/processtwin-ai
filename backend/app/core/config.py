@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     llm_provider: str = "auto"
     default_sla_threshold_hours: float = 240.0  # 10 days
     sample_data_path: str = str(Path(__file__).resolve().parents[3] / "data" / "sample_procurement_p2p.csv")
+    minio_endpoint: str = ""
+    minio_access_key: str = "minioadmin"
+    minio_secret_key: str = "minioadmin"
 
 
 settings = Settings()

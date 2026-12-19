@@ -310,3 +310,148 @@ def compute_variants_and_resources(df: pd.DataFrame, sla_threshold_hours: float 
     ]
 
     return {"variants": variants, "resources": resources}
+
+
+def compute_conformance_and_suppliers(df: pd.DataFrame, sla_threshold_hours: float = 240.0) -> dict[str, Any]:
+    """
+    Token-replay / sequence conformance against the normative 8-step P2P reference model,
+    plus per-supplier Goods Receipt transit latency decomposition.
+    """
+    if df.empty:
+        return {
+            "reference_model": EXPECTED_SEQUENCE,
+            "overall_fitness_pct": 0.0,
+            "conformant_cases": 0,
+            "non_conformant_cases": 0,
+            "conformant_rate_pct": 0.0,
+            "violation_breakdown": [],
+            "supplier_latency": [],
+        }
+
+    df_sorted = df.sort_values(["case_id", "timestamp"]).copy()
+    cases = compute_case_metrics(df_sorted, sla_threshold_hours)
+    total_cases = len(cases)
+    expected_set = set(EXPECTED_SEQUENCE)
+    n_expected = len(EXPECTED_SEQUENCE)
+
+    fitness_scores: list[float] = []
+    conformant_cycles: list[float] = []
+    maverick_cycles: list[float] = []
+    rework_cycles: list[float] = []
+    incomplete_cycles: list[float] = []
+
+    conformant_count = 0
+    for _, g in df_sorted.groupby("case_id", sort=False):
+        acts = g["activity"].tolist()
+        cycle_h = (g["timestamp"].iloc[-1] - g["timestamp"].iloc[0]).total_seconds() / 3600.0
+        act_set = set(acts)
+        missing = len(expected_set - act_set)
+        extra = max(0, len(acts) - len(act_set & expected_set))
+        order_violations = 0
+        for a, b in zip(acts, acts[1:]):
+            if STEP_ORDER.get(b, 99) <= STEP_ORDER.get(a, 99):
+                order_violations += 1
+
+        consumed_term = 1.0 - (missing / max(1, n_expected))
+        produced_term = 1.0 - ((extra + order_violations) / max(1, len(acts) + order_violations))
+        fitness = max(0.0, min(1.0, 0.5 * consumed_term + 0.5 * produced_term))
+        fitness_scores.append(fitness)
+
+        is_exact = acts == EXPECTED_SEQUENCE
+        if is_exact:
+            conformant_count += 1
+            conformant_cycles.append(cycle_h)
+        else:
+            if "Budget Verification" not in act_set:
+                maverick_cycles.append(cycle_h)
+            if len(acts) != len(act_set) or order_violations > 0:
+                rework_cycles.append(cycle_h)
+            if missing > 0 and "Budget Verification" in act_set:
+                incomplete_cycles.append(cycle_h)
+
+    base_cycle = float(np.mean(conformant_cycles)) if conformant_cycles else float(cases["cycle_hours"].mean())
+    violation_breakdown = [
+        {
+            "violation": "Invoice / PO Rework Loop",
+            "case_count": len(rework_cycles),
+            "share_pct": round(100.0 * len(rework_cycles) / max(1, total_cases), 2),
+            "avg_cycle_hrs": round(float(np.mean(rework_cycles)), 1) if rework_cycles else 0.0,
+            "delta_vs_conformant_hrs": round(float(np.mean(rework_cycles)) - base_cycle, 1) if rework_cycles else 0.0,
+        },
+        {
+            "violation": "Skipped Budget Verification (Maverick Spend)",
+            "case_count": len(maverick_cycles),
+            "share_pct": round(100.0 * len(maverick_cycles) / max(1, total_cases), 2),
+            "avg_cycle_hrs": round(float(np.mean(maverick_cycles)), 1) if maverick_cycles else 0.0,
+            "delta_vs_conformant_hrs": round(float(np.mean(maverick_cycles)) - base_cycle, 1) if maverick_cycles else 0.0,
+        },
+    ]
+    if incomplete_cycles:
+        violation_breakdown.append(
+            {
+                "violation": "Incomplete / Missing Reference Step",
+                "case_count": len(incomplete_cycles),
+                "share_pct": round(100.0 * len(incomplete_cycles) / max(1, total_cases), 2),
+                "avg_cycle_hrs": round(float(np.mean(incomplete_cycles)), 1),
+                "delta_vs_conformant_hrs": round(float(np.mean(incomplete_cycles)) - base_cycle, 1),
+            }
+        )
+
+    # Supplier transit latency decomposition (wait time entering Goods Receipt)
+    df_sorted["prev_ts"] = df_sorted.groupby("case_id")["timestamp"].shift(1)
+    df_sorted["step_wait_hrs"] = (
+        (df_sorted["timestamp"] - df_sorted["prev_ts"]).dt.total_seconds().fillna(0.0) / 3600.0
+    ).clip(lower=0.0)
+    gr_df = df_sorted[df_sorted["activity"] == "Goods Receipt"]
+    gr_stats = (
+        gr_df.groupby("supplier")["step_wait_hrs"]
+        .agg(
+            avg_gr="mean",
+            median_gr="median",
+            p95_gr=lambda s: float(np.percentile(s, 95)),
+        )
+        .to_dict(orient="index")
+        if not gr_df.empty
+        else {}
+    )
+
+    sup_cases = (
+        cases.groupby("supplier")
+        .agg(
+            case_count=("case_id", "count"),
+            avg_cycle_hrs=("cycle_hours", "mean"),
+            sla_breach_pct=("sla_breach", lambda s: round(100.0 * s.mean(), 1)),
+            rework_pct=("has_rework", lambda s: round(100.0 * s.mean(), 1)),
+        )
+        .reset_index()
+    )
+
+    supplier_latency = []
+    for row in sup_cases.itertuples(index=False):
+        gs = gr_stats.get(row.supplier, {"avg_gr": 0.0, "median_gr": 0.0, "p95_gr": 0.0})
+        avg_gr = round(float(gs["avg_gr"]), 2)
+        supplier_latency.append(
+            {
+                "supplier": row.supplier,
+                "case_count": int(row.case_count),
+                "avg_goods_receipt_hrs": avg_gr,
+                "median_goods_receipt_hrs": round(float(gs["median_gr"]), 2),
+                "p95_goods_receipt_hrs": round(float(gs["p95_gr"]), 2),
+                "avg_cycle_hrs": round(float(row.avg_cycle_hrs), 1),
+                "sla_breach_pct": float(row.sla_breach_pct),
+                "rework_pct": float(row.rework_pct),
+                "is_slow_supplier": avg_gr >= 96.0,
+            }
+        )
+    supplier_latency.sort(key=lambda s: s["avg_goods_receipt_hrs"], reverse=True)
+
+    return {
+        "reference_model": EXPECTED_SEQUENCE,
+        "overall_fitness_pct": round(100.0 * float(np.mean(fitness_scores)), 2),
+        "conformant_cases": int(conformant_count),
+        "non_conformant_cases": int(total_cases - conformant_count),
+        "conformant_rate_pct": round(100.0 * conformant_count / max(1, total_cases), 2),
+        "conformant_avg_cycle_hrs": round(base_cycle, 1),
+        "violation_breakdown": violation_breakdown,
+        "supplier_latency": supplier_latency,
+    }

@@ -124,22 +124,94 @@ def _build_deterministic_brief(context: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _compose_markdown_report(brief: dict[str, Any], context: dict[str, Any]) -> str:
+    """Render a clean, structured Markdown executive brief from the advisor payload."""
+    dataset_name = context.get("dataset_name", "Procurement P2P Event Log")
+    ov = context.get("overview", {})
+    avg_cycle = ov.get("avg_cycle_time_hours")
+    sla_breach = ov.get("sla_breach_rate_pct")
+    rework_rate = ov.get("rework_rate_pct")
+    maverick_rate = ov.get("maverick_rate_pct")
+
+    lines: list[str] = [
+        f"# Executive Process Optimization Brief — {dataset_name}",
+        "",
+        "## Executive Summary",
+        "",
+        brief.get("executive_summary", ""),
+        "",
+    ]
+
+    if avg_cycle is not None:
+        lines.extend(
+            [
+                "### Key Baseline Telemetry",
+                "",
+                f"- **Average Cycle Time:** **{avg_cycle:.1f} hours** (`{avg_cycle / 24:.1f} days`)",
+                f"- **SLA Breach Rate (> 240h):** **{sla_breach:.1f}%**" if sla_breach is not None else "- **SLA Breach Rate:** N/A",
+                f"- **Invoice / PO Rework Rate:** **{rework_rate:.1f}%**" if rework_rate is not None else "- **Rework Rate:** N/A",
+                f"- **Maverick Spend (Skipped Budget Check):** **{maverick_rate:.1f}%**" if maverick_rate is not None else "- **Maverick Rate:** N/A",
+                "",
+            ]
+        )
+
+    lines.extend(["## Ranked Root Causes", ""])
+    for rc in brief.get("root_causes", []):
+        lines.append(
+            f"- **#{rc['rank']} — {rc['title']}** (**{rc['impact']} Impact**): {rc['evidence']}"
+        )
+    lines.append("")
+
+    lines.extend(
+        [
+            "## Recommended Interventions",
+            "",
+            "| Intervention | Target Step | Expected Cycle Cut | Effort |",
+            "| --- | --- | ---: | --- |",
+        ]
+    )
+    for rec in brief.get("recommendations", []):
+        lines.append(
+            f"| **{rec['title']}** | `{rec['target_step']}` | **-{rec['expected_cycle_reduction_pct']}%** | {rec['effort']} |"
+        )
+    lines.append("")
+
+    for rec in brief.get("recommendations", []):
+        lines.append(f"### {rec['title']}")
+        lines.append(f"- **Target Activity:** `{rec['target_step']}`")
+        lines.append(f"- **Expected Impact:** **-{rec['expected_cycle_reduction_pct']}%** cycle time (**{rec['effort']}** implementation effort)")
+        lines.append(f"- **Action Plan:** {rec['description']}")
+        lines.append("")
+
+    lines.extend(["## Governance, Audit & Compliance Risks", ""])
+    for note in brief.get("risk_notes", []):
+        if ":" in note:
+            head, rest = note.split(":", 1)
+            lines.append(f"- **{head.strip()}:** {rest.strip()}")
+        else:
+            lines.append(f"- {note}")
+
+    return "\n".join(lines).strip() + "\n"
+
+
 def generate_executive_brief(context: dict[str, Any]) -> dict[str, Any]:
     """
     Uses Gemini or OpenAI when configured in .env; falls back cleanly to a deterministic
     data-grounded analytical brief so offline/grading demos never fail.
     """
     provider = settings.llm_provider.lower()
+    prompt = (
+        "You are an enterprise Process Mining & Digital Twin advisor. "
+        "Given this JSON telemetry from a Purchase-to-Pay process, return ONLY valid JSON "
+        "with keys: executive_summary (string, concise with **bold** key metrics), "
+        "root_causes (list of {rank,title,evidence,impact}), "
+        "recommendations (list of {id,title,target_step,description,expected_cycle_reduction_pct,effort,simpy_parameters}), "
+        "and risk_notes (list of strings).\n\n"
+        f"Telemetry:\n{json.dumps(context)}"
+    )
+
     if provider in ("auto", "gemini") and settings.gemini_api_key:
         try:
-            prompt = (
-                "You are an enterprise Process Mining & Digital Twin advisor. "
-                "Given this JSON telemetry from a Purchase-to-Pay process, return ONLY valid JSON "
-                "with keys: executive_summary (string), root_causes (list of {rank,title,evidence,impact}), "
-                "recommendations (list of {id,title,target_step,description,expected_cycle_reduction_pct,effort,simpy_parameters}), "
-                "and risk_notes (list of strings).\n\n"
-                f"Telemetry:\n{json.dumps(context)}"
-            )
             url = (
                 "https://generativelanguage.googleapis.com/v1beta/models/"
                 f"gemini-2.0-flash:generateContent?key={settings.gemini_api_key}"
@@ -156,8 +228,38 @@ def generate_executive_brief(context: dict[str, Any]) -> dict[str, Any]:
             text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
             parsed = json.loads(text)
             parsed["provider"] = "gemini"
+            parsed["markdown_report"] = _compose_markdown_report(parsed, context)
             return parsed
         except Exception:
             pass
 
-    return _build_deterministic_brief(context)
+    if provider in ("auto", "openai") and settings.openai_api_key:
+        try:
+            resp = httpx.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {settings.openai_api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": "gpt-4o-mini",
+                    "response_format": {"type": "json_object"},
+                    "messages": [
+                        {"role": "system", "content": "Return strict JSON only."},
+                        {"role": "user", "content": prompt},
+                    ],
+                },
+                timeout=20.0,
+            )
+            resp.raise_for_status()
+            text = resp.json()["choices"][0]["message"]["content"]
+            parsed = json.loads(text)
+            parsed["provider"] = "openai"
+            parsed["markdown_report"] = _compose_markdown_report(parsed, context)
+            return parsed
+        except Exception:
+            pass
+
+    fallback = _build_deterministic_brief(context)
+    fallback["markdown_report"] = _compose_markdown_report(fallback, context)
+    return fallback

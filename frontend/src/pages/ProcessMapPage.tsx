@@ -1,28 +1,40 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Background, BackgroundVariant, Controls, Edge, MarkerType, Node, ReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { api, ProcessMapNode, ProcessMapResponse, VariantsResponse } from "../api/client";
+import { api, ConformanceResponse, ProcessMapNode, ProcessMapResponse, VariantsResponse } from "../api/client";
 import { useDataset } from "../context/DatasetContext";
 
 export const ProcessMapPage: React.FC = () => {
   const { activeDataset } = useDataset();
   const [mapData, setMapData] = useState<ProcessMapResponse | null>(null);
   const [variants, setVariants] = useState<VariantsResponse | null>(null);
+  const [conformance, setConformance] = useState<ConformanceResponse | null>(null);
   const [mode, setMode] = useState<"performance" | "frequency">("performance");
   const [selectedNode, setSelectedNode] = useState<ProcessMapNode | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
+
   useEffect(() => {
     if (!activeDataset) return;
+    let active = true;
     setLoading(true);
-    Promise.all([api.getProcessMap(activeDataset.id), api.getVariants(activeDataset.id)])
-      .then(([pm, v]) => {
-        setMapData(pm);
-        setVariants(v);
-        setSelectedNode(pm.nodes.find((n) => n.is_bottleneck) ?? pm.nodes[0] ?? null);
-      })
-      .finally(() => setLoading(false));
-  }, [activeDataset]);
+    setFailed(false);
+    setVariants(null);
+    setConformance(null);
+    api.getProcessMap(activeDataset.id).then(pm => {
+      if (!active) return;
+      setMapData(pm);
+      setSelectedNode(pm.nodes.find(n => n.is_bottleneck) ?? pm.nodes[0] ?? null);
+    }).catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    api.getVariants(activeDataset.id).then(v => { if (active) setVariants(v); })
+      .catch(() => { if (active) setVariants(null); });
+    api.getConformance(activeDataset.id).then(c => { if (active) setConformance(c); })
+      .catch(() => { if (active) setConformance(null); });
+    return () => { active = false; };
+  }, [activeDataset, attempt]);
 
   const rfNodes: Node[] = useMemo(() => {
     if (!mapData) return [];
@@ -141,11 +153,14 @@ export const ProcessMapPage: React.FC = () => {
     return (
       <div className="empty-sheet">
         <h1 className="page-title" style={{ marginBottom: 8 }}>Process discovery</h1>
-        <p className="page-desc">Load a dataset from the top bar to reconstruct the Directly-Follows Graph.</p>
+        <p className="page-desc">Import an event log to trace the steps in each order.</p>
       </div>
     );
   }
 
+  if (failed) return <div className="api-warning" role="alert">
+    Couldn’t load the process map. <button className="btn" onClick={() => retry(n => n + 1)}>Retry</button>
+  </div>;
   if (loading || !mapData) {
     return (
       <div style={{ padding: "40px 0", display: "flex", flexDirection: "column", gap: 10 }}>
@@ -159,10 +174,9 @@ export const ProcessMapPage: React.FC = () => {
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Process discovery &amp; bottleneck map</h1>
+          <h1 className="page-title">Process map</h1>
           <p className="page-desc">
-            Interactive Directly-Follows Graph mined from event timestamps. Animated dashed red arcs
-            highlight rework loops.
+            Select a step to inspect waiting times. Dashed red paths show rework.
           </p>
         </div>
         <div className="segmented" role="tablist" aria-label="Graph overlay mode">
@@ -181,8 +195,8 @@ export const ProcessMapPage: React.FC = () => {
         </div>
       </header>
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 330px", gap: 20, alignItems: "stretch" }}>
-        <div className="flow-canvas" style={{ height: 530 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 302px", gap: 20, alignItems: "stretch" }}>
+        <div className="flow-canvas" style={{ height: "clamp(430px, 58vh, 650px)" }}>
           <ReactFlow
             nodes={rfNodes}
             edges={rfEdges}
@@ -269,7 +283,90 @@ export const ProcessMapPage: React.FC = () => {
         </aside>
       </div>
 
-      {variants && (
+      {conformance && <details className="analysis-details">
+        <summary>Compliance and supplier performance</summary>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.15fr)", gap: 20, alignItems: "start" }}>
+          <section className="sheet" style={{ padding: 0, overflow: "hidden" }}>
+            <div className="sheet__head" style={{ padding: "18px 22px 0", marginBottom: 14 }}>
+              <h2 className="sheet-title">Conformance checking (token replay)</h2>
+              <span className="badge badge--teal mono">Fitness {conformance.overall_fitness_pct}%</span>
+            </div>
+            <div style={{ padding: "0 22px 14px", display: "flex", gap: 16, flexWrap: "wrap", fontSize: 12.5, color: "var(--ink-2)" }}>
+              <span>
+                Conformant: <strong className="mono" style={{ color: "var(--teal)" }}>{conformance.conformant_cases}</strong> ({conformance.conformant_rate_pct}%)
+              </span>
+              <span>
+                Non-conformant: <strong className="mono" style={{ color: "var(--crimson)" }}>{conformance.non_conformant_cases}</strong>
+              </span>
+              <span>
+                Happy-path avg: <strong className="mono">{conformance.conformant_avg_cycle_hrs}h</strong>
+              </span>
+            </div>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Violation type</th>
+                    <th>Cases</th>
+                    <th>Share</th>
+                    <th>Delta vs happy path</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {conformance.violation_breakdown.map((v) => (
+                    <tr key={v.violation}>
+                      <td style={{ fontSize: 12.5 }}>{v.violation}</td>
+                      <td className="mono">{v.case_count}</td>
+                      <td className="mono">{v.share_pct}%</td>
+                      <td className="mono" style={{ color: v.delta_vs_conformant_hrs > 0 ? "var(--crimson)" : "var(--teal)", fontWeight: 600 }}>
+                        {v.delta_vs_conformant_hrs > 0 ? "+" : ""}{v.delta_vs_conformant_hrs}h
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="sheet" style={{ padding: 0, overflow: "hidden" }}>
+            <div className="sheet__head" style={{ padding: "18px 22px 0", marginBottom: 14 }}>
+              <h2 className="sheet-title">Supplier transit latency decomposition</h2>
+              <span className="badge badge--amber mono">Goods Receipt wait</span>
+            </div>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Supplier</th>
+                    <th>Cases</th>
+                    <th>Avg transit</th>
+                    <th>P95 transit</th>
+                    <th>SLA breach</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {conformance.supplier_latency.map((s) => (
+                    <tr key={s.supplier}>
+                      <td className="mono" style={{ fontWeight: s.is_slow_supplier ? 600 : 400 }}>
+                        {s.supplier} {s.is_slow_supplier && <span className="badge badge--crimson" style={{ marginLeft: 6 }}>Slow</span>}
+                      </td>
+                      <td className="mono">{s.case_count}</td>
+                      <td className="mono">{s.avg_goods_receipt_hrs}h</td>
+                      <td className="mono">{s.p95_goods_receipt_hrs}h</td>
+                      <td className="mono" style={{ color: s.sla_breach_pct >= 35 ? "var(--crimson)" : "var(--ink-2)" }}>
+                        {s.sla_breach_pct}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </details>}
+
+      {variants && <details className="analysis-details">
+        <summary>Order paths and exceptions</summary>
         <section className="sheet" style={{ padding: 0, overflow: "hidden" }}>
           <div className="sheet__head" style={{ padding: "18px 22px 0", marginBottom: 14 }}>
             <h2 className="sheet-title">Top execution variants</h2>
@@ -308,7 +405,7 @@ export const ProcessMapPage: React.FC = () => {
             </table>
           </div>
         </section>
-      )}
+      </details>}
     </>
   );
 };
